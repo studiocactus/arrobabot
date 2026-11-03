@@ -1,6 +1,6 @@
 {
   "name": "botlive",
-  "version": "0.20.25",
+  "version": "0.20.26",
   "private": true,
   "type": "module",
   "scripts": {
@@ -20,6 +20,7 @@
     "test:updates": "node --test scripts/update.test.cjs scripts/release-manifest.test.cjs"
   },
   "dependencies": {
+    "@fontsource-variable/space-grotesk": "5.3.0",
     "@tauri-apps/api": "^2.8.0",
     "@tauri-apps/plugin-dialog": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.9.0",

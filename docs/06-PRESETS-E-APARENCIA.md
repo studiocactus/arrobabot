@@ -1,5 +1,9 @@
 # Presets e aparência
 
+## Tipografia do aplicativo
+
+A fonte padrão da interface é **Space Grotesk**, incluída no aplicativo para funcionar também sem internet. Títulos, menus, botões e campos usam essa família automaticamente; não é necessário instalar fontes no Windows. As alternativas seguem a ordem Söhne, GT America, Inter, Helvetica Neue, Helvetica, Arial e sans-serif, conforme disponíveis no sistema. Editores de código usam fonte monoespaçada.
+
 ## O que um preset guarda
 
 | Tipo | Conteúdo |

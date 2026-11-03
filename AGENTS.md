@@ -13,6 +13,7 @@
 
 ## Regras de tela (qualidade visual)
 
+- Siga a referência em `docs/IDENTIDADE-VISUAL.md`: Space Grotesk como fonte padrão e as fontes secundárias na ordem registrada. A paleta depende da imagem de referência do usuário; não invente seus códigos enquanto ela estiver pendente.
 - Nunca esprema texto em coluna estreita: `.form-grid` usa colunas que só aparecem quando há largura para cada uma (mínimo de 240px) e dentro do inspetor de fluxos é sempre uma coluna.
 - Rodapé de formulário (`.form-footer`) com texto de apoio em largura própria; o texto nunca divide a linha com botões nem causa rolagem horizontal.
 - Ao mexer em tela, valide no navegador (`npm run dev`) com janela estreita (~1100px) e larga; screenshot é parte da entrega quando o assunto é layout.
