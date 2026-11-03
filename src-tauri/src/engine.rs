@@ -53,6 +53,7 @@ impl Runtime {
  let http=reqwest::Client::builder().timeout(Duration::from_secs(30)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e|e.to_string())?;
  let actor=if db.get("accessEnabled")==true{"locked"}else{"owner"}.to_owned();
  let rt=Arc::new(Self{actor:Mutex::new(actor),db,base,http,tx,broadcast,app:Mutex::new(None),connections:Mutex::new(HashMap::new()),statuses:Mutex::new(HashMap::new()),discord_tasks:Mutex::new(HashMap::new()),discord_status:Mutex::new(HashMap::new()),discord_cache:Mutex::new(HashMap::new()),timer_pending:Mutex::new(std::collections::HashSet::new()),cooldowns:Mutex::new(HashMap::new()),conversation:Mutex::new(crate::conversation::History::default()),live:crate::live_state::LiveStates::default(),dashboard:crate::dashboard::Dashboard::default(),heart_rate:crate::heart_rate::Sensors::default(),spotify:crate::spotify::States::default(),listen:crate::listen::Sessions::default(),chat_extras:Mutex::new(crate::chat_extras::State::default()),bot_sent:Mutex::new(std::collections::VecDeque::new()),runs,obs:crate::obs::Locks::default(),voice_fx:crate::voice_fx::Fx::default(),voicemod:crate::voicemod::Voice::default(),voice_resgates:crate::voice_redemptions::Engine::default(),intents:crate::intents::Intents::default(),audio:crate::audio::Sinks::default(),seen:Mutex::new(HashMap::new()),seen_chatters:Mutex::new(HashMap::new()),chat_seen:Mutex::new(HashMap::new()),emote_counts:Mutex::new(HashMap::new()),module_lock:Mutex::new(()),vault_lock:Mutex::new(()),send_locks:Mutex::new(HashMap::new()),api_token:format!("{}{}",uuid::Uuid::new_v4().simple(),uuid::Uuid::new_v4().simple()),api_port:Mutex::new(0)});
+ crate::voice_redemptions::restore_saved(&rt);
  tokio::spawn(worker(rt.clone(),rx));Ok(rt)
  }
  pub fn emit(&self,kind:&str,payload:Value){
@@ -284,8 +285,12 @@ pub async fn process(rt:Arc<Runtime>,e:Event){
  // Resgate com vínculo de voz pertence ao motor de resgates de voz (fila,
  // confirmação da troca e restauração). A validação é rápida e não rede: as
  // automações do mesmo reward seguem cumprindo o resto pelo caminho normal.
- if e.kind=="redemption"&&!e.simulated{
-  let _=crate::voice_redemptions::on_redemption(&rt,&p,&e).await;
+ if crate::voice_redemptions::recorded(&rt,&p.id,&e){rt.log(&p.id,"voiceResgate","Resgate já registrado; nenhuma automação repetida","info");return}
+ let mut voice_owned=false;
+ if e.kind=="redemption"&&!e.simulated&&!e.rehearsal{
+  let claim=crate::voice_redemptions::on_redemption(&rt,&p,&e).await;
+  if claim.as_ref().is_some_and(|s|s.starts_with("Resgate repetido")){return}
+  voice_owned=claim.is_some();
  }
  // Comando do chat que troca a voz usa o mesmo serviço (fila, duração,
  // restauração) — nunca é tratado como resgate de pontos.
@@ -312,20 +317,28 @@ pub async fn process(rt:Arc<Runtime>,e:Event){
  if ready.is_empty()&&e.kind=="chat"&&!e.simulated&&e.message.starts_with('!'){
   rt.log(&p.id,"flow",&format!("Nenhuma automação ativa casou com {}",e.message.split_whitespace().next().unwrap_or("")),"info");
  }
+ // Reservar o resgate antes de qualquer ação de voz, inclusive quando a lista
+ // do Voicemod estiver indisponível. Falhar nunca libera confirmação genérica.
+ if !voice_owned&&e.kind=="redemption"&&!e.simulated&&!e.rehearsal&&ready.iter().any(|f|f.actions.iter().any(|a|{let raw=if a.target.trim().is_empty(){a.text.trim()}else{a.target.trim()};a.enabled&&a.kind=="voiceFx"&&(!crate::voice_fx::EFFECTS.contains(&raw.to_lowercase().as_str())||crate::voice_redemptions::legacy_voice(&rt,&p.id,raw).is_some())})){
+  voice_owned=true;
+  match crate::voice_redemptions::prepare_flow(&rt,&p,&e){Ok(true)=>{},Ok(false)=>return,Err(err)=>{rt.log(&p.id,"voiceResgate",&err,"error");return}}
+ }
  let publisher=responder(&ready);
  // Totais do canal uma vez por alerta, para {{followerCount}} e {{subCount}}.
  let counts=if !ready.is_empty()&&matches!(e.kind.as_str(),"follow"|"subscription"|"resub"|"gift")&&!e.simulated{Some(crate::twitch_ops::channel_counts(&rt,&p).await)}else{None};
  let mut any_ok=false;
+ let mut all_ok=!ready.is_empty();
  for f in ready {
   let answers=publisher.as_ref().is_none_or(|id|id==&f.id);
-  if execute_flow(&rt,&p,&e,&f,answers,&history,counts.as_ref(),false,None).await{any_ok=true;}
+  if execute_flow(&rt,&p,&e,&f,answers,&history,counts.as_ref(),false,None).await{any_ok=true;}else{all_ok=false;}
  }
 
  // Resgate cumprido só quando ao menos uma automação terminou tudo: sem
  // permissão nova, o erro pede a reautorização em vez de falhar calado. O ID
  // que a Helix espera é o do resgate no payload (data.id), não o message_id
  // da mensagem EventSub — `e.id` é a mensagem, e cumprir com ele falha.
- if any_ok&&e.kind=="redemption"&&!e.simulated{
+ if voice_owned{crate::voice_redemptions::finish_flow(&rt,&p,&e,all_ok).await;}
+ if any_ok&&!voice_owned&&e.kind=="redemption"&&!e.simulated{
   let (rt2,p2)=(rt.clone(),p.clone());
   let (reward,rid)=(e.data["reward"]["id"].as_str().unwrap_or("").to_owned(),e.data["id"].as_str().unwrap_or("").to_owned());
   tokio::spawn(async move{
@@ -552,14 +565,14 @@ async fn action(rt:&Arc<Runtime>,p:&Profile,e:&Event,a:&Action,variables:&mut cr
  //    muda de significado por causa do nome.
  if let Ok(known_name)=crate::voicemod::voice_known(rt,&raw){
   let label=if a.text.trim().is_empty(){known_name}else{a.text.trim().to_owned()};
-  let msg=crate::voice_redemptions::apply_manual(rt,&p,&raw,&label,secs,&e.user).await?;
+  let msg=crate::voice_redemptions::apply_for_event(rt,&p,e,&raw,&label,secs).await?;
   rt.log(&p.id,"voiceFx",&format!("{} · {msg} (via Voicemod)",f.name),"success");
   return Ok(());
  }
  // 2) Efeito antigo (fina, robô…) com mapeamento explícito do dono — nunca
  //    por suposição de nome.
  if let Some(mapped)=crate::voice_redemptions::legacy_voice(rt,&p.id,&effect){
-  let msg=crate::voice_redemptions::apply_manual(rt,&p,&mapped,&effect,secs,&e.user).await?;
+  let msg=crate::voice_redemptions::apply_for_event(rt,&p,e,&mapped,&effect,secs).await?;
   rt.log(&p.id,"voiceFx",&format!("{} · {msg} (via Voicemod, efeito antigo “{effect}”)",f.name),"success");
   return Ok(());
  }

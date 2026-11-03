@@ -119,7 +119,7 @@ pub fn reward_rejection(status:u16,twitch_msg:Option<&str>)->String{
 pub async fn create_reward(rt:&Arc<Runtime>,p:&Profile,title:&str,cost:i64,user_input:bool)->Result<Value,String>{
  if let Some(e)=reward_shape_error(title,cost){return Err(e)}
  let token=channel_creds(rt,p).await?;
- let res=crate::helix::post(&rt.http,p,&token,"channel_points/custom_rewards",&[("broadcaster_id",p.channel_id.as_str())]).json(&json!({"title":title.trim(),"cost":cost,"is_enabled":true,"is_user_input_required":user_input})).send().await.map_err(|_|"Não foi possível criar a recompensa".to_string())?;
+ let res=crate::helix::post(&rt.http,p,&token,"channel_points/custom_rewards",&[("broadcaster_id",p.channel_id.as_str())]).json(&json!({"title":title.trim(),"cost":cost,"is_enabled":true,"is_user_input_required":user_input,"should_redemptions_skip_request_queue":false})).send().await.map_err(|_|"Não foi possível criar a recompensa".to_string())?;
  let status=res.status();
  if !status.is_success(){
   let twitch_msg=res.json::<Value>().await.ok().and_then(|v|v["message"].as_str().map(|s|s.to_string()));
@@ -132,11 +132,31 @@ pub async fn create_reward(rt:&Arc<Runtime>,p:&Profile,title:&str,cost:i64,user_
 }
 /// Marca o resgate como cumprido depois da automação. Falha nunca é silenciosa:
 /// quem chamou registra no Histórico; sem permissão, pede a reautorização.
+fn redemption_confirmed(v:&Value,reward:&str,id:&str)->bool{
+ v["data"].as_array().is_some_and(|rows|rows.iter().any(|r|r["id"]==id&&r["reward"]["id"]==reward&&r["status"]=="FULFILLED"))
+}
+async fn fulfill_at(http:&reqwest::Client,client:&str,token:&str,broadcaster:&str,reward:&str,id:&str,endpoint:&str)->Result<(),String>{
+ if reward.is_empty()||id.is_empty(){return Err("Resgate ou recompensa sem identificador".into())}
+ let query=[("broadcaster_id",broadcaster),("reward_id",reward),("id",id)];
+ let result=http.patch(endpoint).header("Client-Id",client).bearer_auth(token).query(&query).json(&json!({"status":"FULFILLED"})).send().await;
+ let error=match result{
+  Ok(res)=>{let status=res.status();let body=res.json::<Value>().await.unwrap_or(Value::Null);
+   if status.is_success()&&redemption_confirmed(&body,reward,id){return Ok(())}
+   if matches!(status.as_u16(),401|403){return Err("A Twitch recusou a confirmação. Reautorize a conta do canal; somente a aplicação que criou a recompensa pode gerenciá-la.".into())}
+   format!("Resgate ainda não confirmado pela Twitch (HTTP {})",status.as_u16())
+  },
+  Err(_)=>"A resposta da Twitch não chegou; confirmação permanece pendente".into(),
+ };
+ // PATCH pode ter sido aceito e sua resposta perdida. Consultar antes de
+ // repetir evita que um resgate já cumprido permaneça como erro indefinido.
+ if let Ok(res)=http.get(endpoint).header("Client-Id",client).bearer_auth(token).query(&query).send().await{
+  if res.status().is_success(){if let Ok(v)=res.json::<Value>().await{if redemption_confirmed(&v,reward,id){return Ok(())}}}
+ }
+ Err(error)
+}
 pub async fn fulfill_redemption(rt:&Arc<Runtime>,p:&Profile,reward_id:&str,redemption_id:&str)->Result<(),String>{
  let token=channel_creds(rt,p).await?;
- let res=crate::helix::patch(&rt.http,p,&token,"channel_points/custom_rewards/redemptions",&[("broadcaster_id",p.channel_id.as_str()),("reward_id",reward_id),("id",redemption_id)]).json(&json!({"status":"FULFILLED"})).send().await.map_err(|_|"Não foi possível marcar o resgate".to_string())?;
- if !res.status().is_success(){return Err(format!("Resgate não confirmado pela Twitch: HTTP {}. Sem a permissão de gerenciar resgates, reautorize a conta do canal.",res.status().as_u16()))}
- Ok(())
+ fulfill_at(&rt.http,&p.client_id,&token,&p.channel_id,reward_id,redemption_id,"https://api.twitch.tv/helix/channel_points/custom_rewards/redemptions").await
 }
 /// Link público de um clipe a partir do id devolvido pela Twitch.
 pub fn clip_url(id:&str)->String{format!("https://clips.twitch.tv/{id}")}
@@ -624,6 +644,57 @@ async fn fetch_follow_age(rt:&Arc<Runtime>,p:&Profile,target_login:&str,target_i
 
 #[cfg(test)] mod tests {
  use super::*;
+
+ async fn fulfillment_server(replies:Vec<(u16,Value)>)->(String,tokio::task::JoinHandle<Vec<String>>){
+  use tokio::io::{AsyncReadExt,AsyncWriteExt};
+  let server=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let endpoint=format!("http://{}/redemptions",server.local_addr().unwrap());
+  let task=tokio::spawn(async move{
+   let mut requests=Vec::new();
+   for(code,body)in replies{
+    let(mut socket,_)=server.accept().await.unwrap();let mut bytes=Vec::new();
+    loop{
+     let mut part=[0u8;4096];let n=socket.read(&mut part).await.unwrap();assert!(n>0);bytes.extend_from_slice(&part[..n]);
+     if let Some(end)=bytes.windows(4).position(|w|w==b"\r\n\r\n"){
+      let headers=String::from_utf8_lossy(&bytes[..end]).to_lowercase();
+      let length=headers.lines().find_map(|l|l.strip_prefix("content-length:")).and_then(|s|s.trim().parse::<usize>().ok()).unwrap_or(0);
+      if bytes.len()>=end+4+length{break}
+     }
+    }
+    requests.push(String::from_utf8(bytes).unwrap());let body=body.to_string();
+    socket.write_all(format!("HTTP/1.1 {code} Response\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
+   }
+   requests
+  });(endpoint,task)
+ }
+ fn fulfilled_body()->Value{json!({"data":[{"id":"redemption-id","reward":{"id":"reward-id"},"status":"FULFILLED"}]})}
+ #[tokio::test]
+ async fn fulfillment_uses_redemption_payload_id_and_checks_returned_status(){
+  let(endpoint,task)=fulfillment_server(vec![(200,fulfilled_body())]).await;
+  fulfill_at(&reqwest::Client::new(),"client","fake-test-token","broadcaster","reward-id","redemption-id",&endpoint).await.unwrap();
+  let requests=task.await.unwrap();let r=&requests[0];assert!(r.starts_with("PATCH "));assert!(r.contains("id=redemption-id"));assert!(r.contains("reward_id=reward-id"));assert!(r.contains("\"status\":\"FULFILLED\""));
+ }
+ #[tokio::test]
+ async fn ambiguous_patch_is_reconciled_without_reapplying_any_voice(){
+  let(endpoint,task)=fulfillment_server(vec![(400,json!({"message":"already fulfilled"})),(200,fulfilled_body())]).await;
+  fulfill_at(&reqwest::Client::new(),"client","fake-test-token","broadcaster","reward-id","redemption-id",&endpoint).await.unwrap();
+  let req=task.await.unwrap();assert!(req[0].starts_with("PATCH "));assert!(req[1].starts_with("GET "));
+ }
+ #[tokio::test]
+ async fn twitch_success_with_wrong_redemption_is_not_accepted(){
+  let wrong=json!({"data":[{"id":"another-id","reward":{"id":"reward-id"},"status":"FULFILLED"}]});
+  let(endpoint,task)=fulfillment_server(vec![(200,wrong),(200,json!({"data":[]}))]).await;
+  assert!(fulfill_at(&reqwest::Client::new(),"client","fake-test-token","broadcaster","reward-id","redemption-id",&endpoint).await.is_err());task.await.unwrap();
+ }
+ #[tokio::test]
+ async fn twitch_auth_failure_is_explicit_and_never_claims_fulfilled(){
+  let(endpoint,task)=fulfillment_server(vec![(403,json!({"message":"forbidden"}))]).await;
+  let err=fulfill_at(&reqwest::Client::new(),"client","fake-test-token","broadcaster","reward-id","redemption-id",&endpoint).await.unwrap_err();assert!(err.contains("Reautorize"));task.await.unwrap();
+ }
+ #[test]
+ fn unfulfilled_or_canceled_status_is_not_a_confirmed_delivery(){
+  for status in ["UNFULFILLED","CANCELED"]{assert!(!redemption_confirmed(&json!({"data":[{"id":"id","reward":{"id":"reward"},"status":status}]}),"reward","id"));}
+  assert!(!redemption_confirmed(&Value::Null,"reward","id"));
+ }
  #[test] fn a_limpeza_acha_nomes_na_fala(){
   assert_eq!(clean_word("Maria,"),"maria");
   assert_eq!(clean_word("@troll123"),"troll123");

@@ -79,7 +79,7 @@ test('escuta contínua abre o microfone, manda lotes de áudio e desliga quando 
 });
 
 /** Mock desktop da tela Voicemod: conexão, vozes reais e regras. */
-async function mockVoicemod(page:Page,opts:{legacy?:boolean;rules?:unknown[];pendingTest?:boolean;saveFailures?:number}={}){
+async function mockVoicemod(page:Page,opts:{legacy?:boolean;rules?:unknown[];pendingTest?:boolean;saveFailures?:number;deliveryTest?:boolean}={}){
  await page.addInitScript((p)=>{
   Object.assign(window,{isTauri:true,__TAURI_EVENT_PLUGIN_INTERNALS__:{registerListener:()=>{},unregisterListener:()=>{}},
    __TAURI_INTERNALS__:{transformCallback:()=>1,unregisterCallback:()=>{},invoke:async(cmd:string,payload:{op:string;args?:Record<string,unknown>})=>{
@@ -90,7 +90,8 @@ async function mockVoicemod(page:Page,opts:{legacy?:boolean;rules?:unknown[];pen
     if(op==='command.counters')return {};
     if(op==='settings.get')return {theme:'dark',apiPort:9876,apiToken:'',updateEndpoint:'',updatePublicKey:'',autoUpdate:false};
     if(op==='voicemod.get')return {status:{phase:'connected',message:'Conectado nesta máquina',port:59129,voices:[{voiceID:'robot',name:'Robô'},{voiceID:'alien',name:'Alien'}],currentVoice:'nofx',currentName:'Efeito desligado',voiceChanger:true,hearMyself:false,license:'Pro',attempts:1},test:{active:false,phase:'',voiceId:'',voiceName:'',seconds:10,remainingMs:0,interrupted:false,manual:false},outcome:p.pendingTest?{kind:'unconfirmed',detail:'Restauração do teste não confirmada'}:{kind:'',detail:''},defaultSecs:10,minSecs:5,maxSecs:60,hasKey:true,keyLen:24};
-    if(op==='voiceResgate.get')return {queue:{active:null,upcoming:[],last:'',lastKind:'',pendingRestore:false,busy:false},config:{enabled:true,queueLimit:Number(sessionStorage.getItem('currentQueueLimit')||3),bindings:p.rules,legacyMap:{},obsChecked:false}};
+    if(op==='voiceResgate.retry'){sessionStorage.setItem('deliveryRetry',JSON.stringify(args));sessionStorage.setItem('deliveryResolved',String(args.id));return null}
+    if(op==='voiceResgate.get')return {deliveries:p.deliveryTest?{pending:sessionStorage.getItem('deliveryResolved')?1:2,items:[{id:'waiting',rewardName:'Voz de robô com um nome longo para conferir a distribuição dos textos',phase:'blocked',message:'O aplicativo reiniciou; confira e use Retomar voz para pedidos ainda não enviados',canRetryVoice:true,canConfirm:false},{id:'applied',rewardName:'Voz alienígena',phase:'confirming',message:'Voz aplicada, confirmação pendente: a resposta da Twitch não chegou',canRetryVoice:false,canConfirm:true}].filter(v=>v.id!==sessionStorage.getItem('deliveryResolved'))}:{pending:0,items:[]},queue:{active:null,upcoming:[],last:'',lastKind:'',pendingRestore:false,busy:false},config:{enabled:true,queueLimit:Number(sessionStorage.getItem('currentQueueLimit')||3),bindings:p.rules,legacyMap:{},obsChecked:false}};
     if(op==='twitch.rewards')return {channel:'cactus',rewards:[{id:'r1',title:'Voz de robô',cost:100,enabled:true},{id:'r2',title:'Voz alienígena',cost:200,enabled:true}]};
     if(op==='voiceFx.get')return {phase:p.legacy?'running':'off',message:'',input:'',output:'',gate_db:-45};
     if(op==='voiceFx.selection')return p.legacy?{input:'Microfone (Realtek)',output:'CABLE Input (VB-Audio Virtual Cable)',gateDb:-45,mode:'internal'}:{gateDb:-45};
@@ -98,7 +99,7 @@ async function mockVoicemod(page:Page,opts:{legacy?:boolean;rules?:unknown[];pen
     if(op==='voiceResgate.save'){const count=Number(sessionStorage.getItem('ruleSaveAttempts')||0)+1;sessionStorage.setItem('ruleSaveAttempts',String(count));if(count<=p.saveFailures)throw Error('Falha ao salvar regras de voz');sessionStorage.setItem('rulesSaved',JSON.stringify(args.config));return {config:args.config}}
     return null;
    }}});
- },{profile,rules:opts.rules??[{kind:'reward',rewardId:'r1',rewardName:'Voz de robô',command:'',permission:'moderator',enabled:true,voiceId:'robot',voiceName:'Robô',durationSec:30,cooldownSec:0,concurrency:'queue'}],legacy:!!opts.legacy,pendingTest:!!opts.pendingTest,saveFailures:opts.saveFailures||0});
+ },{profile,rules:opts.rules??[{kind:'reward',rewardId:'r1',rewardName:'Voz de robô',command:'',permission:'moderator',enabled:true,voiceId:'robot',voiceName:'Robô',durationSec:30,cooldownSec:0,concurrency:'queue'}],legacy:!!opts.legacy,pendingTest:!!opts.pendingTest,saveFailures:opts.saveFailures||0,deliveryTest:!!opts.deliveryTest});
 }
 
 test('tela Voicemod tem as três etapas, um caminho só e nada de VB-Cable no caminho principal',async({page})=>{
@@ -285,3 +286,21 @@ test('Arroba permite desligar só a resposta falada e mantém configuração ao 
  await page.getByRole('button',{name:'Abrir Controle por voz',exact:true}).click();
  await expect(page.getByRole('switch',{name:'Respostas por voz do Arroba',exact:true})).toHaveAttribute('aria-checked','false');
 });
+
+for(const width of [1100,1680]){
+ test(`resgates pendentes distinguem retomar voz de confirmar Twitch e cabem em ${width}px`,async({page})=>{
+  await mockVoicemod(page,{deliveryTest:true});await page.setViewportSize({width,height:1000});await page.goto('/');
+  await page.locator('.sidebar').getByRole('button',{name:'Voicemod',exact:true}).click();
+  await page.getByRole('button',{name:/Durante a live/}).click();
+  const region=page.getByRole('region',{name:'Resgates de voz pendentes'});
+  await expect(region.getByRole('button',{name:'Retomar voz'})).toBeVisible();
+  await expect(region.getByRole('button',{name:'Confirmar na Twitch'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  expect(await region.locator('.list-row>div').evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().width>=240))).toBe(true);
+  await page.screenshot({path:join(OUT,`botlive-v02025-resgates-${width}.png`),fullPage:true,animations:'disabled'});
+  await region.getByRole('button',{name:'Confirmar na Twitch'}).click();
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('deliveryRetry')||'{}'))).toEqual({profileId:'p1',id:'applied',confirmation:true});
+  await expect(region.getByRole('button',{name:'Confirmar na Twitch'})).toHaveCount(0);
+  await expect(region.getByRole('button',{name:'Retomar voz'})).toBeVisible();
+ });
+}

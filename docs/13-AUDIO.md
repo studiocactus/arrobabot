@@ -53,7 +53,25 @@ As seções da tela ficam em **acordeão** — uma aberta por vez — e cada cab
 
 **Uma troca por vez, na sequência.** Resgates e automações (etapa **Mudar minha voz**) entram na mesma fila: o efeito no ar cumpre o seu tempo inteiro e o próximo começa em seguida — ninguém é cancelado no meio. A exceção é a duração **0** (“até a próxima troca”): ela é, pela própria definição, substituída pelo que vier depois. Quando um pedido entra na fila, o bot pode avisar quem resgatou no chat com uma mensagem sua — **Mensagem quando o resgate entra na fila**, em **Avançado → Fila e intervalos** — usando `{{user}}`, `{{pos}}` e `{{voz}}`; o campo vazio desliga o aviso. O tamanho da fila continua limitando quantos esperam: passou disso, a troca nova é recusada com aviso (o estorno dos pontos é na própria Twitch).
 
-### Durante a live
+#### Acompanhar resgates de voz e recuperar pendências
+
+Em **Voicemod → Durante a live**, o cabeçalho mostra a quantidade de pendências. O BotLive grava o identificador real de cada resgate antes de pedir a troca. Reentrega do mesmo resgate não repete a voz, inclusive depois de reiniciar o aplicativo. As regras e as etapas **Mudar minha voz** compartilham esse controle: se a mesma recompensa tiver os dois, a regra explícita escolhe a voz e a etapa paralela não aplica outro efeito.
+
+- **Aguardando reconexão ou teste:** o pedido recebido fica preservado. Com o aplicativo aberto, segue automaticamente quando o Voicemod estiver conectado, sem outro teste, efeito ou restauração ocupando o serviço. A verificação ocorre a cada cinco segundos. A fila normal continua atendendo na ordem. Pedidos adiados fora da fila limitada são consultados por perfil; não há promessa de ordem global entre perfis.
+- **Retomar voz:** aparece para um pedido com uma única etapa de voz que ainda não foi enviada. Use após resolver fila cheia, intervalo, licença ou uma interrupção. Não toca novamente pedidos com aplicação confirmada ou incerta. A retomada executa somente a voz; não repete mensagens, pontos ou outras etapas da automação. Confira a execução completa quando houver falha em outra etapa.
+- **Confirmar na Twitch:** a voz já foi confirmada pelo Voicemod. Este botão tenta apenas concluir o resgate; não troca a voz novamente. Há até oito tentativas automáticas, espaçadas de dez segundos a cinco minutos. Depois disso, a pendência permanece visível até resolver a autorização e tentar pelo botão.
+- **Troca incerta:** se o pedido chegou ao Voicemod mas a confirmação não chegou ao BotLive, não há reaplicação automática. Reconecte, use **Recuperar restauração** e confira o resgate na Twitch. O BotLive não estorna pontos automaticamente nem declara cumprido um pedido incerto. Uma pendência resolvida manualmente fora do aplicativo pode continuar registrada para revisão.
+- **Depois de reiniciar:** pedidos ainda não enviados exigem **Retomar voz**, evitando efeitos antigos inesperados. Uma restauração interrompida também fica registrada; use **Recuperar restauração** antes de novas trocas. A confirmação de uma voz já aplicada pode continuar automaticamente, sem repetir o efeito.
+
+O tempo do efeito começa após a confirmação da troca pelo Voicemod. Uma resposta lenta da Twitch ou um aviso no chat não segura o temporizador de restauração. **Encerrar efeitos** limpa a fila em memória, preserva os pedidos não entregues como pendências e só informa restauração concluída quando confirmada.
+
+**Recompensa nova:** crie a recompensa no BotLive e escolha sua voz na regra ou em uma automação ativa. Salve o vínculo. O recebimento da Twitch é por canal, então novas recompensas não precisam de uma assinatura separada nem de reiniciar o bot. Uma recompensa sem vínculo ativo não ganha uma voz por suposição. Se a assinatura de resgates falhar, a sessão do canal tenta reconectar; confira a autorização em **Perfis de bot**. Eventos que a Twitch não entregar durante uma indisponibilidade não são recuperados por consulta retroativa nesta versão.
+
+Antes da live, use **Testar esta voz** para conferir o efeito sem pontos; depois faça um resgate real de baixo custo e confira a troca, a restauração e o status no painel da Twitch. Repita para uma recompensa recém-criada. A API confirma o controle do Voicemod, mas somente ouvir uma gravação confirma que o microfone virtual está chegando ao OBS.
+
+Referências: [confirmação e permissões de resgates na Twitch](https://dev.twitch.tv/docs/api/reference/#update-redemption-status) e [assinatura de resgates por canal](https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelchannel_points_custom_reward_redemptionadd).
+
+## Durante a live
 
 A tela mostra primeiro o que importa: **estado da conexão**, **regras ativas ou pausadas**, **o efeito atual com o tempo que resta**, **o que vem depois (só quando há fila)** e o botão visível **Encerrar efeitos e restaurar minha voz**. A política padrão é simples: **um efeito por vez**, com os próximos esperando numa fila limitada; os ajustes de fila e intervalo ficam em **Avançado**.
 

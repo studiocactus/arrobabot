@@ -22,7 +22,8 @@ use std::time::{Duration, Instant};
 pub const KIND: &str = "voiceResgate";
 pub const MODULE: &str = "voiceRedeem";
 /// Memória de resgates atendidos: deduplicação além do EventSub.
-const MAX_SEEN: usize = 500;
+#[path = "voice_deliveries.rs"]
+mod deliveries;
 const MAX_BINDINGS: usize = 20;
 const MAX_DURATION: u64 = 3600;
 const MAX_COOLDOWN: u64 = 86400;
@@ -241,7 +242,7 @@ pub fn valid_config(v: &Value) -> bool {
 
 // ---------------------------------------------------------------- estado
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Active {
  reward_id: String,
  reward_name: String,
@@ -252,13 +253,16 @@ struct Active {
  origin_changer: Option<bool>,
  /// Changer ligado por nós para o efeito ficar audível; devolvemos como estava.
  changed_changer: bool,
+ #[serde(skip)]
  ends_at: Option<Instant>,
  duration_secs: u64,
  user: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Queued {
+ #[serde(default)]
+ delivery_job: String,
  reward_id: String,
  reward_name: String,
  voice_id: String,
@@ -276,7 +280,6 @@ struct State {
  /// Efeito interrompido (queda do Voicemod): restauração pendente, nunca
  /// prometida em voz alta enquanto não houver conexão de novo.
  interrupted: Option<Active>,
- seen: VecDeque<String>,
  last_fire: HashMap<String, Instant>,
  last: String,
  last_kind: String,
@@ -288,6 +291,10 @@ pub struct Engine {
  /// o que um comando mais novo aplicou.
  gen: AtomicU64,
  gate: tokio::sync::Mutex<()>,
+ delivery: Mutex<()>,
+ confirmation: tokio::sync::Mutex<()>,
+ #[cfg(test)]
+ confirmation_errors: Mutex<VecDeque<String>>,
  #[cfg(test)]
  fulfilled: Mutex<Vec<(String, String)>>,
 }
@@ -298,6 +305,10 @@ impl Default for Engine {
    state: Mutex::new(State::default()),
    gen: AtomicU64::new(0),
    gate: tokio::sync::Mutex::new(()),
+   delivery: Mutex::new(()),
+   confirmation: tokio::sync::Mutex::new(()),
+   #[cfg(test)]
+   confirmation_errors: Mutex::new(VecDeque::new()),
    #[cfg(test)]
    fulfilled: Mutex::new(Vec::new()),
   }
@@ -334,7 +345,7 @@ fn view_locked(st: &State) -> Value {
 
 pub fn view(rt: &Runtime, p: &Profile) -> Value {
  let queue = view_locked(&rt.voice_resgates.state.lock().unwrap());
- json!({ "queue": queue, "config": load(&rt.db, &p.id) })
+ json!({ "queue": queue, "config": load(&rt.db, &p.id), "deliveries": deliveries::summary(rt,&p.id) })
 }
 
 fn publish(rt: &Runtime) {
@@ -364,6 +375,7 @@ pub fn legacy_voice(rt: &Runtime, profile_id: &str, effect: &str) -> Option<Stri
 /// Entrada do motor para um resgate real. Devolve Some quando o reward tem
 /// vínculo de voz (o resgate passa a ser da conta do motor de voz).
 pub async fn on_redemption(rt: &Arc<Runtime>, p: &Profile, e: &Event) -> Option<String> {
+ if e.simulated||e.rehearsal||e.data["botliveTest"]==true{return None}
  let cfg = load(&rt.db, &p.id);
  if !cfg.enabled {
   return None;
@@ -375,24 +387,14 @@ pub async fn on_redemption(rt: &Arc<Runtime>, p: &Profile, e: &Event) -> Option<
   rt.log(&p.id, KIND, "Resgate sem ID de resgate no payload: não vou cumprir às cegas.", "error");
   return Some("Resgate sem ID reconhecível".into());
  }
- // Deduplicação por ID do resgate, por cima do message_id do EventSub.
- let repeated = {
-  let mut st = rt.voice_resgates.state.lock().unwrap();
-  let repeated = st.seen.iter().any(|x| x == &redemption_id);
-  if !repeated {
-   st.seen.push_back(redemption_id.clone());
-   while st.seen.len() > MAX_SEEN {
-    st.seen.pop_front();
-   }
-  }
-  repeated
- };
- if repeated {
-  rt.log(&p.id, KIND, "Resgate repetido (mesmo ID): já atendido, nada aplicado duas vezes.", "info");
-  return Some("Resgate repetido".into());
+ match deliveries::begin(rt,p,e,true) {
+  Ok(true)=>{},
+  Ok(false)=>return Some("Resgate repetido: já registrado; acompanhe a pendência na tela do Voicemod".into()),
+  Err(err)=>{rt.log(&p.id,KIND,&err,"error");return Some(err)}
  }
  let user = e.user.clone();
- let item = Queued {
+ let mut item = Queued {
+  delivery_job: String::new(),
   reward_id: binding.reward_id.clone(),
   reward_name: binding.reward_name.clone(),
   voice_id: binding.voice_id.clone(),
@@ -402,25 +404,12 @@ pub async fn on_redemption(rt: &Arc<Runtime>, p: &Profile, e: &Event) -> Option<
   profile_id: p.id.clone(),
   user,
  };
+ if let Err(err)=deliveries::job(rt,&p.id,&item.redemption_id.clone(),&mut item){rt.log(&p.id,KIND,&err,"error");return Some(err)}
  let policy = binding.concurrency.clone();
  let cooldown = binding.cooldown_secs;
+ let cooling={let st=rt.voice_resgates.state.lock().unwrap();st.last_fire.get(&binding.reward_id).is_some_and(|t|t.elapsed().as_secs()<cooldown)};
+ if cooling{let msg=format!("{} está em intervalo ({cooldown}s entre resgates)",binding.reward_name);fail(rt,p,&item,&msg);return Some(msg)}
  let (rt2, p2) = (rt.clone(), p.clone());
- let decision = {
-  let st = rt.voice_resgates.state.lock().unwrap();
-  if let Some(t) = st.last_fire.get(&binding.reward_id) {
-   if t.elapsed().as_secs() < cooldown {
-    Some(format!("{} está em intervalo ({cooldown}s entre resgates)", binding.reward_name))
-   } else {
-    None
-   }
-  } else {
-   None
-  }
- };
- if let Some(msg) = decision {
-  rt.log(&p.id, KIND, &msg, "info");
-  return Some(msg);
- }
  tokio::spawn(async move { enqueue(&rt2, &p2, item, policy, cooldown).await });
  Some(format!("Resgate de voz recebido: {}", binding.voice_name))
 }
@@ -466,6 +455,7 @@ pub async fn on_chat(rt: &Arc<Runtime>, p: &Profile, e: &Event) {
   return;
  }
  let item = Queued {
+  delivery_job: String::new(),
   reward_id: key,
   reward_name: format!("Comando {}", binding.command),
   voice_id: binding.voice_id.clone(),
@@ -485,7 +475,7 @@ pub async fn on_chat(rt: &Arc<Runtime>, p: &Profile, e: &Event) {
 async fn enqueue(rt: &Arc<Runtime>, p: &Profile, item: Queued, policy: String, cooldown: u64) {
  let _gate = rt.voice_resgates.gate.lock().await;
  if !rt.voicemod.connected() {
-  fail(rt, p, &item, "Voicemod desconectado: o resgate não foi atendido e não foi marcado como cumprido.");
+  defer(rt,p,&item,"Voicemod desconectado: aguardando reconexão; resgate ainda não cumprido.");
   return;
  }
  if rt.voice_fx.is_running() {
@@ -493,7 +483,7 @@ async fn enqueue(rt: &Arc<Runtime>, p: &Profile, item: Queued, policy: String, c
   return;
  }
  if rt.voicemod.in_use() {
-  fail(rt, p, &item, "Há um teste de voz no Voicemod. Aguarde terminar antes de aplicar um resgate.");
+  defer(rt,p,&item,"Há um teste de voz no Voicemod. O pedido aguarda o teste terminar.");
   return;
  }
  if let Err(err) = vm::voice_known(rt, &item.voice_id) {
@@ -507,24 +497,24 @@ async fn enqueue(rt: &Arc<Runtime>, p: &Profile, item: Queued, policy: String, c
    if t.elapsed().as_secs() < cooldown {
     let msg = format!("{} está em intervalo: nada aplicado.", item.reward_name);
     drop(st);
-    rt.log(&p.id, KIND, &msg, "info");
+    fail(rt,p,&item,&msg);
     return;
    }
   }
-  let has_active = st.active.is_some();
+  let has_active = st.active.as_ref().is_some_and(|a|a.duration_secs>0);
   if has_active {
    match policy.as_str() {
     "ignore" => {
      let msg = "Já há um efeito de voz ativo e este vínculo não empilha: nada aplicado.".to_owned();
      drop(st);
-     note(rt, p, &msg, "info");
+     fail(rt,p,&item,&msg);
      return;
     },
     "queue" => {
      if st.upcoming.len() >= limit {
       let msg = "Fila de vozes cheia: resgate não atendido (não cumprido).".to_owned();
       drop(st);
-      note(rt, p, &msg, "info");
+      fail(rt,p,&item,&msg);
       return;
      }
      let pos = st.upcoming.len() + 1;
@@ -542,11 +532,11 @@ async fn enqueue(rt: &Arc<Runtime>, p: &Profile, item: Queued, policy: String, c
   }
  };
  if let Some(pos) = queued {
-  send_queue_notice(rt, p, &item, pos).await;
+  queue_notice(rt,p,&item,pos);
   return;
  }
  let (rt2, p2) = (rt.clone(), p.clone());
- let _ = apply_locked(&rt2, &p2, &item).await;
+ if let Err(err)=apply_locked(&rt2,&p2,&item).await{fail(rt,p,&item,&err);}
 }
 
 fn queue_limit(rt: &Runtime, p: &Profile) -> u64 {
@@ -561,6 +551,10 @@ pub fn queue_notice_text(template: &str, user: &str, pos: usize, voice: &str) ->
 /// Avisa quem resgatou que o pedido entrou na fila e começa em seguida. A
 /// mensagem é configurável ("Mensagem quando o resgate entra na fila"); vazio
 /// desliga o aviso. Sem nome de quem resgatou, não há o que dirigir.
+fn queue_notice(rt:&Arc<Runtime>,p:&Profile,item:&Queued,pos:usize){
+ let(rt,p,item)=(rt.clone(),p.clone(),item.clone());
+ tokio::spawn(async move{send_queue_notice(&rt,&p,&item,pos).await;});
+}
 async fn send_queue_notice(rt: &Arc<Runtime>, p: &Profile, item: &Queued, pos: usize) {
  let cfg = load(&rt.db, &p.id);
  let template = cfg.queue_notice.trim();
@@ -580,8 +574,13 @@ fn note(rt: &Runtime, p: &Profile, msg: &str, status: &str) {
  publish(rt);
 }
 
+fn defer(rt:&Runtime,p:&Profile,item:&Queued,msg:&str){
+ if !item.redemption_id.is_empty(){if let Err(err)=deliveries::stage(rt,item,"waiting",msg){rt.log(&p.id,KIND,&err,"error");}}
+ note(rt,p,msg,"error");
+}
 fn fail(rt: &Runtime, p: &Profile, item: &Queued, msg: &str) {
- // Nunca fingir cumprido: o resgate fica sem resposta nossa e o log diz por quê.
+ // O registro sobrevive ao encerramento; falha anterior à mutação pode ser retomada.
+ if !item.redemption_id.is_empty(){let _=deliveries::blocked(rt,item,msg);}
  note(rt, p, &format!("{} · {}", item.reward_name, msg), "error");
 }
 
@@ -607,20 +606,33 @@ async fn apply_locked(rt: &Arc<Runtime>, p: &Profile, item: &Queued) -> R<()> {
   None => {
    let cur = vm::current_voice_id(rt).await?;
    let name = vm::voice_name(rt, &cur);
-   let changer = vm::read_changer(rt).await.unwrap_or(None);
+   let changer = Some(vm::read_changer(rt).await?.ok_or("O Voicemod não confirmou o estado do Voice Changer")?);
    (cur, name, changer)
   },
  };
+ let snapshot=Active {
+  reward_id:item.reward_id.clone(),reward_name:item.reward_name.clone(),voice_id:item.voice_id.clone(),voice_name:item.voice_name.clone(),
+  origin_voice:origin_voice.clone(),origin_name:origin_name.clone(),origin_changer,
+  changed_changer:origin_changer==Some(false),ends_at:None,duration_secs:item.duration_secs,user:item.user.clone(),
+ };
+ rt.db.set("voicemodRestore",&json!(snapshot))?;
+ deliveries::stage(rt,item,"applying","Troca enviada; aguardando confirmação do Voicemod")?;
  let mut changed_changer = false;
  if origin_changer == Some(false) {
   // Efeito soado no Voicemod exige o Voice Changer ligado; devolvemos como estava.
-  vm::set_changer(rt, true).await.map_err(|e| format!("Não consegui ligar o Voice Changer: {e}"))?;
+  if let Err(err)=vm::set_changer(rt,true).await {
+   rt.voice_resgates.gen.fetch_add(1,Ordering::SeqCst);
+   let mut st=rt.voice_resgates.state.lock().unwrap();st.active=None;st.interrupted=Some(snapshot.clone());
+   return Err(format!("Não consegui confirmar o Voice Changer: {err}. Use Recuperar."));
+  }
   changed_changer = true;
  }
  if let Err(err) = vm::load_confirmed(rt, &item.voice_id).await {
   if changed_changer && !continuing {
    vm::set_changer(rt, false).await.ok();
   }
+  rt.voice_resgates.gen.fetch_add(1,Ordering::SeqCst);
+  {let mut st=rt.voice_resgates.state.lock().unwrap();st.active=None;st.interrupted=Some(snapshot);}
   fail(rt, p, item, &err);
   return Err(err);
  }
@@ -656,10 +668,10 @@ async fn apply_locked(rt: &Arc<Runtime>, p: &Profile, item: &Queued) -> R<()> {
   gen
  };
  publish(rt);
- // Cumprido só agora: a troca foi confirmada pelo próprio Voicemod.
- if !item.redemption_id.is_empty() {
-  fulfill(rt, p, &item.reward_id, &item.redemption_id).await;
- }
+ // Persistir a aplicação antes de confirmar a Twitch; a confirmação nunca repete a voz.
+ if let Err(err)=deliveries::stage(rt,item,"applied","Voz confirmada pelo Voicemod"){rt.log(&p.id,KIND,&format!("Voz aplicada, registro não atualizado: {err}. Confira o resgate manualmente."),"error");}
+ let (ack_rt,ack_profile)=(rt.clone(),p.clone());
+ tokio::spawn(async move{deliveries::confirm(&ack_rt,&ack_profile).await;});
  let secs = item.duration_secs;
  if secs > 0 {
   let rt2 = rt.clone();
@@ -716,6 +728,8 @@ fn finish(rt: Arc<Runtime>, profile_id: String) -> std::pin::Pin<Box<dyn std::fu
   };
   let Some(active) = active else { return };
   if manual {
+   let _=rt.db.set("voicemodRestore",&Value::Null);
+   deliveries::cancel_waiting_all(rt,"Fila interrompida pela troca manual no Voicemod");
    let msg = format!("Você trocou a voz no Voicemod durante {}; nada foi sobrescrito. Sua escolha vale.", active.voice_name);
    rt.log(profile_id, KIND, &msg, "info");
    {
@@ -743,13 +757,13 @@ fn finish(rt: Arc<Runtime>, profile_id: String) -> std::pin::Pin<Box<dyn std::fu
   // Próximo da fila: aplica sem restaurar a origem (a origem continua a mesma).
   let next = { rt.voice_resgates.state.lock().unwrap().upcoming.pop_front() };
   if let Some(next) = next {
-   let item = Queued { reward_id: next.reward_id.clone(), voice_id: next.voice_id.clone(), duration_secs: next.duration_secs, redemption_id: next.redemption_id.clone(), reward_name: next.reward_name.clone(), voice_name: next.voice_name.clone(), profile_id: next.profile_id.clone(), user: next.user.clone() };
+   let item = next;
    // Reinsere a origem atual para a continuação herdar a mesma.
    {
     let mut st = rt.voice_resgates.state.lock().unwrap();
     st.active = Some(active.clone());
    }
-   let result = match rt.db.profile(profile_id) {
+   let result = match rt.db.profile(&item.profile_id) {
     Ok(p) => apply_locked(rt, &p, &item).await,
     Err(err) => Err(err),
    };
@@ -765,6 +779,7 @@ fn finish(rt: Arc<Runtime>, profile_id: String) -> std::pin::Pin<Box<dyn std::fu
      st.last = msg.clone();
      st.last_kind = "error".into();
     }
+    deliveries::cancel_waiting_all(rt,"Fila interrompida após falha; recupere a voz antes de retomar");
     rt.log(profile_id, KIND, &msg, "error");
     publish(rt);
    }
@@ -775,6 +790,7 @@ fn finish(rt: Arc<Runtime>, profile_id: String) -> std::pin::Pin<Box<dyn std::fu
   match restore {
    Ok(()) => {
     rt.voicemod.forget_applied();
+    let _=rt.db.set("voicemodRestore",&Value::Null);
     let msg = if active.origin_voice == vm::NORMAL_VOICE {
      format!("Efeito encerrado: voz normal restaurada ({}).", active.origin_name)
     } else {
@@ -804,19 +820,17 @@ fn finish(rt: Arc<Runtime>, profile_id: String) -> std::pin::Pin<Box<dyn std::fu
 
 /// Marca o resgate como cumprido na Twitch. Testes registram a chamada;
 /// produção só reporta sucesso depois do PATCH aceito pela Helix.
-async fn fulfill(rt: &Arc<Runtime>, p: &Profile, reward: &str, redemption: &str) {
+async fn fulfill(rt: &Arc<Runtime>, p: &Profile, reward: &str, redemption: &str) -> R<()> {
  #[cfg(test)]
  {
   let _ = p;
+  if let Some(err)=rt.voice_resgates.confirmation_errors.lock().unwrap().pop_front(){return Err(err)}
   rt.voice_resgates.fulfilled.lock().unwrap().push((reward.to_owned(), redemption.to_owned()));
-  return;
+  return Ok(());
  }
  #[allow(unreachable_code)]
  {
-  match crate::twitch_ops::fulfill_redemption(rt, p, reward, redemption).await {
-   Ok(_) => rt.log(&p.id, KIND, "Resgate marcado como cumprido depois da voz confirmada", "success"),
-   Err(err) => rt.log(&p.id, KIND, &format!("Voz aplicada, mas o cumprimento falhou: {err}"), "error"),
-  }
+  crate::twitch_ops::fulfill_redemption(rt,p,reward,redemption).await
  }
 }
 
@@ -829,6 +843,7 @@ async fn fulfill(rt: &Arc<Runtime>, p: &Profile, reward: &str, redemption: &str)
 pub async fn cancel_all(rt: &Arc<Runtime>, p: &Profile) -> R<Value> {
  rt.voice_resgates.gen.fetch_add(1, Ordering::SeqCst);
  let _gate = rt.voice_resgates.gate.lock().await;
+ deliveries::cancel_waiting_all(rt,"Fila encerrada pelo streamer");
  let taken = {
   let mut st = rt.voice_resgates.state.lock().unwrap();
   let taken = st.active.take().or_else(|| st.interrupted.take());
@@ -855,6 +870,7 @@ pub async fn cancel_all(rt: &Arc<Runtime>, p: &Profile) -> R<Value> {
     match restore_origin(rt, &active).await {
      Ok(()) => {
       rt.voicemod.forget_applied();
+    let _=rt.db.set("voicemodRestore",&Value::Null);
       let msg = if active.origin_voice == vm::NORMAL_VOICE {
        "Efeitos encerrados: voz sem efeito restaurada.".to_owned()
       } else {
@@ -883,6 +899,7 @@ pub async fn cancel_all(rt: &Arc<Runtime>, p: &Profile) -> R<Value> {
 /// Recupera a restauração pendente depois de reconectar. Nada é prometido
 /// antes: sem conexão não há como devolver a voz de antes.
 pub async fn recover(rt: &Arc<Runtime>, p: &Profile) -> R<Value> {
+ let _gate = rt.voice_resgates.gate.lock().await;
  let pending = rt.voice_resgates.state.lock().unwrap().interrupted.clone();
  let Some(pending) = pending else {
   return Ok(serde_json::to_value(view(rt, p)).map_err(|_| "Falha ao montar o estado".to_string())?);
@@ -890,10 +907,10 @@ pub async fn recover(rt: &Arc<Runtime>, p: &Profile) -> R<Value> {
  if !rt.voicemod.connected() {
   return Err("O Voicemod continua desconectado. Abra o aplicativo, clique em Conectar e tente de novo.".into());
  }
- let _gate = rt.voice_resgates.gate.lock().await;
  match restore_origin(rt, &pending).await {
   Ok(()) => {
    rt.voicemod.forget_applied();
+    let _=rt.db.set("voicemodRestore",&Value::Null);
    {
     let mut st = rt.voice_resgates.state.lock().unwrap();
     st.interrupted = None;
@@ -931,6 +948,7 @@ pub async fn apply_manual(rt: &Arc<Runtime>, p: &Profile, voice_id: &str, origin
  vm::voice_known(rt, &voice_id)?;
  let _gate = rt.voice_resgates.gate.lock().await;
  let item = Queued {
+  delivery_job: String::new(),
   reward_id: String::new(),
   reward_name: origin_label.to_owned(),
   voice_id,
@@ -961,12 +979,79 @@ pub async fn apply_manual(rt: &Arc<Runtime>, p: &Profile, voice_id: &str, origin
  let name = vm::voice_name(rt, &item.voice_id);
  if let Some(pos) = queued {
   publish(rt);
-  send_queue_notice(rt, p, &item, pos).await;
+  queue_notice(rt,p,&item,pos);
   return Ok(format!("{name} entrou na fila de vozes ({pos}º)"));
  }
  apply_locked(rt, p, &item).await?;
  let msg = if secs == 0 { format!("{name} aplicada até a próxima troca") } else { format!("{name} por {}", when(secs)) };
  Ok(msg)
+}
+
+/// Restauração após reinício: nunca reaplica um pedido pago às cegas.
+pub fn restore_saved(rt:&Runtime){
+ deliveries::cancel_waiting_all(rt,"O aplicativo reiniciou; confira e use Retomar voz para pedidos ainda não enviados");
+ if let Ok(active)=serde_json::from_value::<Active>(rt.db.get("voicemodRestore")){
+  let mut st=rt.voice_resgates.state.lock().unwrap();st.interrupted=Some(active);
+  st.last="O aplicativo reiniciou com restauração pendente. Reconecte e use Recuperar.".into();st.last_kind="error".into();
+ }
+}
+pub fn recorded(rt:&Runtime,p:&str,e:&Event)->bool{deliveries::id(e).is_some_and(|id|deliveries::exists(rt,p,id))}
+pub fn prepare_flow(rt:&Runtime,p:&Profile,e:&Event)->R<bool>{
+ if deliveries::id(e).is_none(){return Ok(false)}
+ deliveries::begin(rt,p,e,false)
+}
+pub async fn finish_flow(rt:&Arc<Runtime>,p:&Profile,e:&Event,ok:bool){
+ if let Err(err)=deliveries::flow_done(rt,&p.id,e,ok){rt.log(&p.id,KIND,&err,"error");}
+ deliveries::confirm(rt,p).await;
+}
+pub async fn apply_for_event(rt:&Arc<Runtime>,p:&Profile,e:&Event,voice:&str,label:&str,secs:u64)->R<String>{
+ let Some(id)=deliveries::id(e)else{
+  if e.kind=="redemption"&&!e.simulated&&!e.rehearsal&&e.data["botliveTest"]!=true{return Err("Resgate sem identificador válido; nenhuma voz aplicada".into())}
+  return apply_manual(rt,p,voice,label,secs,&e.user).await
+ };
+ if deliveries::binding(rt,&p.id,e){return Ok("A regra de voz já cuida deste resgate; nenhuma troca duplicada".into())}
+ if !recorded(rt,&p.id,e){deliveries::begin(rt,p,e,false)?;}
+ let mut item=Queued{delivery_job:String::new(),reward_id:e.data["reward"]["id"].as_str().unwrap_or("").into(),reward_name:label.into(),voice_id:voice.into(),voice_name:vm::voice_name(rt,voice),duration_secs:secs.min(MAX_DURATION),redemption_id:id.into(),profile_id:p.id.clone(),user:e.user.clone()};
+ deliveries::job(rt,&p.id,id,&mut item)?;
+ enqueue(rt,p,item,"queue".into(),0).await;
+ Ok("Pedido de voz registrado; conclusão acompanhada em Voicemod › Durante a live".into())
+}
+pub async fn retry(rt:&Arc<Runtime>,p:&Profile,id:&str,confirmation:bool)->R<Value>{
+ if confirmation{deliveries::retry_confirmation(rt,&p.id,id)?;deliveries::confirm(rt,p).await;}
+ else{
+  let _gate=rt.voice_resgates.gate.lock().await;
+  if !rt.voicemod.connected(){return Err(vm::NOT_CONNECTED.into())}
+  if busy(rt){return Err("Encerre ou recupere os efeitos atuais antes de retomar esta pendência".into())}
+  if rt.voicemod.in_use()||rt.voice_fx.is_running(){return Err("Há outro teste ou motor de voz em uso".into())}
+  let items=deliveries::retry_items(rt,&p.id,id)?;
+  for item in &items{vm::voice_known(rt,&item.voice_id)?;}
+  // Só pedidos que nunca alcançaram uma mutação podem ser retomados.
+  for item in items{apply_locked(rt,p,&item).await.map_err(|err|{fail(rt,p,&item,&err);err})?;}
+ }
+ Ok(view(rt,p))
+}
+async fn pump_waiting(rt:&Arc<Runtime>,p:&Profile){
+ if !rt.voicemod.connected()||rt.voicemod.in_use()||rt.voice_fx.is_running(){return}
+ let _gate=rt.voice_resgates.gate.lock().await;
+ if busy(rt){return}
+ let mut rows=deliveries::list(rt,&p.id);rows.reverse();
+ for v in rows{
+  if v["phase"]!="waiting"||v["flowDone"]!=true||v["flowOk"]!=true{continue}
+  let Some(id)=v["id"].as_str()else{continue};
+  let Ok(items)=deliveries::retry_items(rt,&p.id,id)else{continue};
+  for item in items{
+   let result=match vm::voice_known(rt,&item.voice_id){Ok(_)=>apply_locked(rt,p,&item).await,Err(err)=>Err(err)};
+   if let Err(err)=result{fail(rt,p,&item,&err);}
+  }
+  break;
+ }
+}
+pub async fn monitor(rt:Arc<Runtime>){
+ loop{
+  tokio::time::sleep(Duration::from_secs(5)).await;
+  for p in rt.db.profiles().unwrap_or_default(){pump_waiting(&rt,&p).await;}
+  let ack_rt=rt.clone();tokio::spawn(async move{for p in ack_rt.db.profiles().unwrap_or_default(){deliveries::confirm(&ack_rt,&p).await;}});
+ }
 }
 
 #[cfg(test)]
@@ -1035,6 +1120,169 @@ mod tests {
   crate::voice_redemptions::save(rt, p, &cfg).unwrap();
  }
 
+
+ async fn delivery_phase(rt:&Runtime,p:&Profile,id:&str,want:&str){
+  tokio::time::timeout(Duration::from_secs(20),async{
+   loop{if deliveries::get(rt,&p.id,id)["phase"]==want{break}tokio::time::sleep(Duration::from_millis(10)).await;}
+  }).await.unwrap_or_else(|_|panic!("esperava {want}: {}",deliveries::get(rt,&p.id,id)));
+ }
+ fn voice_flow(p:&Profile,reward:&str,voice:&str)->crate::model::Flow{
+  use crate::model::{Flow,Trigger,Action};
+  Flow{id:uuid::Uuid::new_v4().to_string(),profile_id:p.id.clone(),name:"QA resgate".into(),enabled:true,trigger:Trigger{kind:"redemption".into(),pattern:reward.into(),..Default::default()},actions:vec![Action{kind:"voiceFx".into(),target:voice.into(),value:60,..Default::default()}],..Default::default()}
+ }
+
+ #[tokio::test]
+ async fn queue_continuation_confirms_the_profile_that_owns_each_redemption(){
+  let (_dir,rt,p,m)=connected_runtime().await;let mut other=p.clone();other.id=uuid::Uuid::new_v4().to_string();rt.db.save_profile(&other).unwrap();
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",60,0,"queue")],3)).await;
+  setup_with(&rt,&other,cfg_json(&[binding("r2","alien",60,0,"queue")],3)).await;
+  on_redemption(&rt,&p,&redeem(&p.id,"r1","profile-1","Ana")).await;assert!(fired(&rt,1).await);
+  on_redemption(&rt,&other,&redeem(&other.id,"r2","profile-2","Bia")).await;
+  tokio::time::timeout(Duration::from_secs(10),async{loop{if rt.voice_resgates.state.lock().unwrap().upcoming.len()==1{break}tokio::time::sleep(Duration::from_millis(10)).await;}}).await.unwrap();
+  {let _gate=rt.voice_resgates.gate.lock().await;finish(rt.clone(),p.id.clone()).await;}
+  delivery_phase(&rt,&other,"profile-2","fulfilled").await;assert_eq!(m.voice(),"alien");assert_eq!(deliveries::get(&rt,&p.id,"profile-1")["phase"],"fulfilled");leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn failed_flow_cannot_confirm_a_paid_voice_just_because_another_step_succeeded(){
+  let (_dir,rt,p,m)=connected_runtime().await;
+  let mut f=voice_flow(&p,"r1","robot");f.actions.push(crate::model::Action{kind:"voiceFx".into(),target:"missing-voice".into(),value:60,..Default::default()});rt.db.save_flow(&f).unwrap();
+  crate::engine::process(rt.clone(),redeem(&p.id,"r1","failed-flow","Ana")).await;
+  assert_eq!(m.voice(),"robot");assert!(rt.voice_resgates.fulfilled.lock().unwrap().is_empty());
+  assert_eq!(deliveries::get(&rt,&p.id,"failed-flow")["flowOk"],false);deliveries::confirm(&rt,&p).await;
+  assert!(rt.voice_resgates.fulfilled.lock().unwrap().is_empty());leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn offline_receipt_survives_and_reconnect_pump_applies_once(){
+  let (_dir,rt,p)=setup().await;
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",60,0,"queue")],3)).await;
+  let e=redeem(&p.id,"r1","offline","Ana");on_redemption(&rt,&p,&e).await;
+  delivery_phase(&rt,&p,"offline","waiting").await;
+  assert!(recorded(&rt,&p.id,&e));assert!(rt.voice_resgates.fulfilled.lock().unwrap().is_empty());
+  let(port,m,_accept)=mock_server().await;boot(&rt,port);crate::voicemod::connect(&rt,&p).await.unwrap();
+  pump_waiting(&rt,&p).await;delivery_phase(&rt,&p,"offline","fulfilled").await;
+  on_redemption(&rt,&p,&e).await;pump_waiting(&rt,&p).await;
+  assert_eq!(m.loads(),vec!["robot".to_string()]);leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn twitch_confirmation_failure_retries_without_loading_voice_again(){
+  let (_dir,rt,p,m)=connected_runtime().await;
+  rt.voice_resgates.confirmation_errors.lock().unwrap().push_back("HTTP 503".into());
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",60,0,"queue")],3)).await;
+  on_redemption(&rt,&p,&redeem(&p.id,"r1","ack-retry","Ana")).await;
+  delivery_phase(&rt,&p,"ack-retry","confirming").await;
+  // Wait for the first attempt to release its lock before explicitly retrying.
+  {let _ack=rt.voice_resgates.confirmation.lock().await;}
+  assert!(rt.voice_resgates.fulfilled.lock().unwrap().is_empty());
+  retry(&rt,&p,"ack-retry",true).await.unwrap();
+  delivery_phase(&rt,&p,"ack-retry","fulfilled").await;
+  assert_eq!(m.loads(),vec!["robot".to_string()]);
+  assert!(retry(&rt,&p,"ack-retry",false).await.is_err());leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn twitch_wait_never_delays_the_restoration_timer(){
+  let (_dir,rt,p,m)=connected_runtime().await;
+  let ack=rt.voice_resgates.confirmation.lock().await;
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",1,0,"queue")],3)).await;
+  on_redemption(&rt,&p,&redeem(&p.id,"r1","slow-ack","Ana")).await;
+  delivery_phase(&rt,&p,"slow-ack","applied").await;
+  tokio::time::timeout(Duration::from_secs(20),async{loop{if m.voice()=="nofx"&&!busy(&rt){break}tokio::time::sleep(Duration::from_millis(10)).await;}}).await.unwrap();
+  assert!(rt.voice_resgates.fulfilled.lock().unwrap().is_empty());drop(ack);
+  deliveries::confirm(&rt,&p).await;assert!(fired(&rt,1).await);leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn restart_preserves_pending_and_requires_explicit_resume(){
+  let (dir,rt,p)=setup().await;
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",60,0,"queue")],3)).await;
+  let e=redeem(&p.id,"r1","persisted","Ana");on_redemption(&rt,&p,&e).await;
+  delivery_phase(&rt,&p,"persisted","waiting").await;
+  tokio::time::timeout(Duration::from_secs(10),async{loop{if view(&rt,&p)["queue"]["last"].as_str().unwrap_or("").contains("desconectado"){break}tokio::time::sleep(Duration::from_millis(10)).await;}}).await.unwrap();
+  let reopened=Runtime::new(dir.path().into()).unwrap();
+  assert!(recorded(&reopened,&p.id,&e));assert_eq!(deliveries::get(&reopened,&p.id,"persisted")["phase"],"blocked");
+  let(port,m,_accept)=mock_server().await;boot(&reopened,port);crate::voicemod::connect(&reopened,&p).await.unwrap();
+  pump_waiting(&reopened,&p).await;assert!(m.loads().is_empty(),"reinício não toca resgates antigos sozinho");
+  retry(&reopened,&p,"persisted",false).await.unwrap();assert!(fired(&reopened,1).await);
+  assert_eq!(m.loads(),vec!["robot".to_string()]);leave(&reopened,&p).await;
+ }
+ #[tokio::test]
+ async fn dedupe_is_persistent_and_not_evicted_after_five_hundred_redemptions(){
+  let (dir,rt,p)=setup().await;
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",60,0,"queue")],3)).await;
+  for n in 0..510{assert!(deliveries::begin(&rt,&p,&redeem(&p.id,"r1",&format!("id-{n}"),"Ana"),true).unwrap());}
+  let reopened=Runtime::new(dir.path().into()).unwrap();
+  let duplicate=on_redemption(&reopened,&p,&redeem(&p.id,"r1","id-0","Ana")).await.unwrap();
+  assert!(duplicate.contains("repetido"));assert_eq!(deliveries::list(&reopened,&p.id).len(),510);
+ }
+ #[tokio::test]
+ async fn uncertain_voice_application_cannot_be_retried_as_unapplied(){
+  let (_dir,rt,p,m)=connected_runtime().await;
+  *m.refuse_voice.lock().unwrap()="robot".into();
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",60,0,"queue")],3)).await;
+  on_redemption(&rt,&p,&redeem(&p.id,"r1","uncertain","Ana")).await;
+  tokio::time::timeout(Duration::from_secs(20),async{loop{if view(&rt,&p)["queue"]["pendingRestore"]==true{break}tokio::time::sleep(Duration::from_millis(10)).await;}}).await.unwrap();
+  assert_eq!(deliveries::get(&rt,&p.id,"uncertain")["phase"],"applying");
+  assert!(deliveries::retry_items(&rt,&p.id,"uncertain").is_err());
+  assert!(rt.voice_resgates.fulfilled.lock().unwrap().is_empty());
+  *m.refuse_voice.lock().unwrap()=String::new();recover(&rt,&p).await.unwrap();leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn restart_preserves_restoration_origin(){
+  let (dir,rt,p,m)=connected_runtime().await;
+  apply_manual(&rt,&p,"robot","QA",60,"Ana").await.unwrap();
+  let reopened=Runtime::new(dir.path().into()).unwrap();
+  assert_eq!(view(&reopened,&p)["queue"]["pendingRestore"],true);
+  assert_eq!(reopened.voice_resgates.state.lock().unwrap().interrupted.as_ref().unwrap().origin_voice,"nofx");
+  cancel_all(&rt,&p).await.unwrap();assert_eq!(m.voice(),"nofx");assert!(rt.db.get("voicemodRestore").is_null());leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn new_binding_added_while_connected_works_without_restarting(){
+  let (_dir,rt,p,m)=connected_runtime().await;
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",0,0,"queue")],3)).await;
+  on_redemption(&rt,&p,&redeem(&p.id,"r1","old","Ana")).await;assert!(fired(&rt,1).await);
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",0,0,"queue"),binding("new-reward","alien",60,0,"queue")],3)).await;
+  on_redemption(&rt,&p,&redeem(&p.id,"new-reward","new","Bia")).await;
+  assert!(fired(&rt,2).await);assert_eq!(m.loads(),vec!["robot".to_string(),"alien".to_string()]);
+  assert!(view(&rt,&p)["queue"]["upcoming"].as_array().unwrap().is_empty());leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn automation_voice_is_not_fulfilled_while_queued(){
+  let (_dir,rt,p,m)=connected_runtime().await;
+  apply_manual(&rt,&p,"robot","QA",60,"Ana").await.unwrap();
+  let f=voice_flow(&p,"r2","alien");rt.db.save_flow(&f).unwrap();
+  crate::engine::process(rt.clone(),redeem(&p.id,"r2","flow-queued","Bia")).await;
+  assert!(rt.voice_resgates.fulfilled.lock().unwrap().is_empty());
+  assert_eq!(deliveries::get(&rt,&p.id,"flow-queued")["phase"],"waiting");
+  {let _gate=rt.voice_resgates.gate.lock().await;finish(rt.clone(),p.id.clone()).await;}
+  assert!(fired(&rt,1).await);assert_eq!(m.voice(),"alien");leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn dedicated_rule_and_flow_never_apply_the_same_reward_twice(){
+  let (_dir,rt,p,m)=connected_runtime().await;
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",60,0,"queue")],3)).await;
+  rt.db.save_flow(&voice_flow(&p,"r1","alien")).unwrap();
+  let e=redeem(&p.id,"r1","two-owners","Ana");
+  crate::engine::process(rt.clone(),e.clone()).await;assert!(fired(&rt,1).await);
+  crate::engine::process(rt.clone(),e).await;
+  assert_eq!(m.loads(),vec!["robot".to_string()]);assert_eq!(deliveries::get(&rt,&p.id,"two-owners")["jobs"].as_array().unwrap().len(),1);
+  leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn canceled_queue_remains_visible_and_can_be_resumed_safely(){
+  let (_dir,rt,p,m)=connected_runtime().await;
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",60,0,"queue"),binding("r2","alien",60,0,"queue")],3)).await;
+  on_redemption(&rt,&p,&redeem(&p.id,"r1","first","Ana")).await;assert!(fired(&rt,1).await);
+  on_redemption(&rt,&p,&redeem(&p.id,"r2","canceled","Bia")).await;
+  tokio::time::timeout(Duration::from_secs(10),async{loop{if rt.voice_resgates.state.lock().unwrap().upcoming.len()==1{break}tokio::time::sleep(Duration::from_millis(10)).await;}}).await.unwrap();
+  cancel_all(&rt,&p).await.unwrap();assert_eq!(deliveries::get(&rt,&p.id,"canceled")["phase"],"blocked");
+  retry(&rt,&p,"canceled",false).await.unwrap();assert!(fired(&rt,2).await);
+  assert_eq!(m.loads(),vec!["robot".to_string(),"nofx".to_string(),"alien".to_string()]);leave(&rt,&p).await;
+ }
+ #[tokio::test]
+ async fn simulation_never_creates_real_receipts(){
+  let (_dir,rt,p,m)=connected_runtime().await;
+  setup_with(&rt,&p,cfg_json(&[binding("r1","robot",60,0,"queue")],3)).await;
+  let mut e=redeem(&p.id,"r1","fake","Ana");e.simulated=true;
+  assert!(on_redemption(&rt,&p,&e).await.is_none());assert!(deliveries::list(&rt,&p.id).is_empty());assert!(m.loads().is_empty());leave(&rt,&p).await;
+ }
  #[tokio::test]
  async fn refused_modifier_restore_stays_pending_until_confirmed_recovery() {
   let (_dir, rt, p, m) = connected_runtime().await;

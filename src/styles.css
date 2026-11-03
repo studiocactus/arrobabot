@@ -325,3 +325,11 @@ td.actions-right.row{justify-content:flex-end}
 .operation-value{font-size:30px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.2}.operation-value small{font-size:11px;font-weight:400;color:var(--muted);margin-top:6px}.operation-description{font-size:16px;font-weight:550;line-height:1.5}.operation-facts{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:11px;line-height:1.7}.operation-facts b{color:var(--text);font-weight:600}.operation-card footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}.operation-card footer button{margin:0}.operation-updated{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.live-console-grid.is-stale{opacity:.65}
 
 .heart-consent{display:flex;flex-direction:column;align-items:stretch;gap:12px}.heart-consent p{width:100%;min-width:0}.heart-consent button{align-self:flex-start;max-width:100%;white-space:normal}
+
+/* Cada pendência mantém texto legível e ação própria, inclusive a 1100px. */
+.voice-deliveries{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+.voice-deliveries>.help{margin:0;width:100%}
+.voice-deliveries .list-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;width:100%;min-width:0}
+.voice-deliveries .list-row>div{flex:1 1 240px;min-width:0}
+.voice-deliveries .list-row strong,.voice-deliveries .list-row small{overflow-wrap:anywhere;white-space:normal;line-height:1.6}
+.voice-deliveries .list-row button{flex:0 0 auto;max-width:100%}

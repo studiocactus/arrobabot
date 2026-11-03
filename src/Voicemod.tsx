@@ -19,6 +19,7 @@ type VmTest={active:boolean;phase:string;voiceId:string;voiceName:string;seconds
 type VmSnapshot={status:VmStatus;test:VmTest;outcome:{kind:string;detail:string};defaultSecs:number;minSecs:number;maxSecs:number;hasKey:boolean;keyLen:number};
 type Active={voiceName:string;user:string;durationSecs:number;remainingMs:number;forever:boolean};
 type QueueView={active:Active|null;upcoming:{voiceName:string;durationSecs:number}[];last:string;lastKind:string;pendingRestore:boolean;busy:boolean};
+type Deliveries={pending:number;items:{id:string;rewardName:string;phase:string;message:string;canRetryVoice:boolean;canConfirm:boolean}[]};
 type RulesConfig={enabled:boolean;queueLimit:number;bindings:{kind:string;enabled:boolean}[];legacyMap:Record<string,string>;obsChecked:boolean;queueNotice?:string};
 type FxStatus={phase:string;message:string;input:string;output:string;effect?:string};
 type FxSelection={input?:string;output?:string;gateDb?:number;mode?:string};
@@ -36,6 +37,7 @@ const secsLabel=(ms:number)=>`${Math.max(0,Math.round(ms/1000))}s`;
 export default function Voicemod({profileId,notify,initialSection}:{profileId:string;notify:(s:string)=>void;initialSection?:string}){
  const [snap,setSnap]=useState<VmSnapshot|null>(null);
  const [queue,setQueue]=useState<QueueView|null>(null);
+ const [deliveries,setDeliveries]=useState<Deliveries>({pending:0,items:[]});
  const [cfg,setCfg]=useState<RulesConfig|null>(null);
  const [fx,setFx]=useState<{status:FxStatus;selection:FxSelection}|null>(null);
  const [key,setKey]=useState('');
@@ -63,7 +65,7 @@ export default function Voicemod({profileId,notify,initialSection}:{profileId:st
  const load=useCallback(async()=>{
   if(!desktop)return;
   try{const s=await api<VmSnapshot>('voicemod.get',{profileId});setSnap(s);if(s?.defaultSecs)setTestSecs(s.defaultSecs)}catch{}
-  try{const q=await api<{queue:QueueView;config:RulesConfig}>('voiceResgate.get',{profileId});setQueue(q?.queue||null);if(q?.config){setCfg(q.config)}}catch{}
+  try{const q=await api<{queue:QueueView;config:RulesConfig;deliveries?:Deliveries}>('voiceResgate.get',{profileId});setQueue(q?.queue||null);setDeliveries(q?.deliveries||{pending:0,items:[]});if(q?.config){setCfg(q.config)}}catch{}
   try{const status=await api<FxStatus>('voiceFx.get',{profileId});const selection=await api<FxSelection>('voiceFx.selection',{profileId});setFx({status,selection})}catch{}
  },[profileId]);
  useEffect(()=>{if(desktop)void load()},[load]);
@@ -87,12 +89,12 @@ export default function Voicemod({profileId,notify,initialSection}:{profileId:st
 
  // Fila viva: refresca enquanto há efeito, para o tempo restante acompanhar.
  useEffect(()=>{
-  if(!queue?.busy)return;
+  if(!desktop)return;
   const id=window.setInterval(()=>{
-   api<{queue:QueueView}>('voiceResgate.get',{profileId}).then(q=>setQueue(q?.queue||null)).catch(()=>{});
+   api<{queue:QueueView;deliveries?:Deliveries}>('voiceResgate.get',{profileId}).then(q=>{setQueue(q?.queue||null);setDeliveries(q?.deliveries||{pending:0,items:[]})}).catch(()=>{});
   },2000);
   return()=>window.clearInterval(id);
- },[queue?.busy,profileId]);
+ },[profileId]);
 
  const run=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');try{await fn()}catch(e){setError(errorText(e))}finally{setBusy(false)}};
 
@@ -118,8 +120,8 @@ export default function Voicemod({profileId,notify,initialSection}:{profileId:st
  });
  const stopTest=()=>run(async()=>{await api('voicemod.testStop',{profileId});await load()});
  const cancelAll=()=>run(async()=>{
-  await api('voiceResgate.cancel',{profileId});
-  notify('Efeitos encerrados; a voz de antes foi restaurada.');
+  const out=await api<{queue:QueueView}>('voiceResgate.cancel',{profileId});
+  notify(out?.queue?.pendingRestore?'Restauração pendente: reconecte o Voicemod e use Recuperar.':'Efeitos encerrados; nenhuma restauração pendente.');
   await load();
  });
  const recover=()=>run(async()=>{
@@ -158,7 +160,7 @@ export default function Voicemod({profileId,notify,initialSection}:{profileId:st
    <p className="help">Sons do bot, alertas e texto para voz <strong>não passam por aqui</strong> — eles saem pela fonte “Áudio do BotLive” (tela <strong>Áudio no OBS</strong>). São duas fontes com funções distintas no OBS: “Áudio do BotLive” para os sons e “Voicemod Microphone” para a sua voz.</p>
   </AccordionItem>
 
-   <AccordionItem id="live" title="Durante a live" meta={[connected?'CONECTADO':'SEM CONEXÃO']} open={openSection==='live'} onToggle={()=>setOpenSection(openSection==='live'?'':'live')}>
+   <AccordionItem id="live" title="Durante a live" meta={[deliveries.pending?`${deliveries.pending} PENDENTE${deliveries.pending===1?'':'S'}`:connected?'CONECTADO':'SEM CONEXÃO']} open={openSection==='live'} onToggle={()=>setOpenSection(openSection==='live'?'':'live')}>
    <div className="list-row">
     <div><strong>Conexão</strong><small>{pill.text}{snap?.status?.message?` · ${snap.status.message}`:''}</small></div>
     <span className={pill.cls}><span className="status-dot" aria-hidden="true"></span><span>{pill.text}</span></span>
@@ -175,6 +177,14 @@ export default function Voicemod({profileId,notify,initialSection}:{profileId:st
     <div><strong>A seguir</strong><small>{queue.upcoming.map(u=>u.voiceName).join(' · ')}</small></div>
     <span className="status-pill wait"><span className="status-dot" aria-hidden="true"></span><span>Na fila</span></span>
    </div>}
+   {deliveries.pending>0&&<section aria-label="Resgates de voz pendentes" className="notice voice-deliveries">
+    <strong>{deliveries.pending} resgate{deliveries.pending===1?'':'s'} de voz pendente{deliveries.pending===1?'':'s'}</strong>
+    <p className="help">Pedidos ficam registrados até a voz e a confirmação da Twitch terminarem. Uma confirmação pendente nunca repete a voz. Se a troca ficou incerta, confira o Voicemod e o resgate no painel da Twitch antes de decidir.</p>
+    {deliveries.items.map(item=><div className="list-row" key={item.id}>
+     <div><strong>{item.rewardName}</strong><small>{item.message}</small></div>
+     {(item.canConfirm||item.canRetryVoice)&&<button className="secondary" disabled={busy||(!item.canConfirm&&(!connected||pending))} onClick={()=>void run(async()=>{await api('voiceResgate.retry',{profileId,id:item.id,confirmation:item.canConfirm});await load()})}>{item.canConfirm?'Confirmar na Twitch':'Retomar voz'}</button>}
+    </div>)}
+   </section>}
    {queue?.last&&<p className="help">Último resultado: {queue.last}</p>}
    {pending&&<div className="notice">
     <strong>Restauração pendente.</strong>

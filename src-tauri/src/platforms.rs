@@ -133,6 +133,22 @@ async fn seed_category(rt:&Arc<Runtime>,p:&Profile){
  let Some(game)=v["data"][0]["game_name"].as_str() else {return};
  if !game.is_empty(){rt.live.set_category(&p.id,game);rt.log(&p.id,"live",&format!("Categoria atual: {game}"),"info");}
 }
+/// Assinatura por canal: inclui recompensas criadas depois da conexão.
+fn channel_subscriptions(p:&Profile)->[(&'static str,&'static str,Value);10]{
+ [
+ ("channel.follow","2",json!({"broadcaster_user_id":p.channel_id,"moderator_user_id":p.channel_id})),
+ ("channel.subscribe","1",json!({"broadcaster_user_id":p.channel_id})),
+ ("channel.subscription.message","1",json!({"broadcaster_user_id":p.channel_id})),
+ ("channel.subscription.gift","1",json!({"broadcaster_user_id":p.channel_id})),
+ ("channel.cheer","1",json!({"broadcaster_user_id":p.channel_id})),
+ ("channel.raid","1",json!({"to_broadcaster_user_id":p.channel_id})),
+ ("channel.channel_points_custom_reward_redemption.add","1",json!({"broadcaster_user_id":p.channel_id})),
+ ("channel.update","2",json!({"broadcaster_user_id":p.channel_id})),
+ ("stream.online","1",json!({"broadcaster_user_id":p.channel_id})),
+ ("stream.offline","1",json!({"broadcaster_user_id":p.channel_id}))
+
+ ]
+}
 async fn twitch_session(rt:Arc<Runtime>,p:Profile,account:&str)->Result<(),String>{
  if p.channel_id.is_empty()||p.bot_id.is_empty(){return Err("Autorize as contas do canal e do bot antes de conectar".into())}
  let bot=oauth::token(&rt.http,&p,account).await?;
@@ -156,22 +172,12 @@ async fn twitch_session(rt:Arc<Runtime>,p:Profile,account:&str)->Result<(),Strin
   }
   rt.status(&p.id,"online");seed_category(&rt,&p).await;
  }
- if account=="channel"{let channel=bot.clone();let mut registered=0;let mut failed=0;
- for (kind,version,condition) in [
- ("channel.follow","2",json!({"broadcaster_user_id":p.channel_id,"moderator_user_id":p.channel_id})),
- ("channel.subscribe","1",json!({"broadcaster_user_id":p.channel_id})),
- ("channel.subscription.message","1",json!({"broadcaster_user_id":p.channel_id})),
- ("channel.subscription.gift","1",json!({"broadcaster_user_id":p.channel_id})),
- ("channel.cheer","1",json!({"broadcaster_user_id":p.channel_id})),
- ("channel.raid","1",json!({"to_broadcaster_user_id":p.channel_id})),
- ("channel.channel_points_custom_reward_redemption.add","1",json!({"broadcaster_user_id":p.channel_id})),
- ("channel.update","2",json!({"broadcaster_user_id":p.channel_id})),
- ("stream.online","1",json!({"broadcaster_user_id":p.channel_id})),
- ("stream.offline","1",json!({"broadcaster_user_id":p.channel_id}))
- ] {
- if let Err(err)=subscribe(&rt,&p,&channel,session,kind,version,condition).await{failed+=1;rt.log(&p.id,"subscription",&format!("{kind}: {err}"),"error");}else{registered+=1;}
+ if account=="channel"{let channel=bot.clone();let mut registered=0;let mut failed=0;let mut redemption_ready=false;
+ for (kind,version,condition) in channel_subscriptions(&p) {
+ if let Err(err)=subscribe(&rt,&p,&channel,session,kind,version,condition).await{failed+=1;rt.log(&p.id,"subscription",&format!("{kind}: {err}"),"error");}else{registered+=1;if kind=="channel.channel_points_custom_reward_redemption.add"{redemption_ready=true;}}
  }
- rt.dashboard.subscriptions.lock().unwrap().insert(p.id.clone(),json!({"state":if failed==0{"fresh"}else{"partial"},"registered":registered,"failed":failed,"at":crate::dashboard::now()}));
+ rt.dashboard.subscriptions.lock().unwrap().insert(p.id.clone(),json!({"state":if failed==0{"fresh"}else{"partial"},"registered":registered,"failed":failed,"redemptionsReady":redemption_ready,"at":crate::dashboard::now()}));
+ if !redemption_ready{return Err("Recebimento de resgates indisponível; reconectando a sessão do canal".into())}
  }
  },
  "notification"=>{
@@ -188,6 +194,7 @@ async fn twitch_session(rt:Arc<Runtime>,p:Profile,account:&str)->Result<(),Strin
  "revocation"=>{
   if account=="bot"{return Err("A Twitch revogou uma assinatura da conta do bot; confira permissões".into())}
   let mut states=rt.dashboard.subscriptions.lock().unwrap();let state=states.entry(p.id.clone()).or_insert_with(||json!({"registered":0,"failed":0}));state["state"]=json!("partial");state["registered"]=json!(state["registered"].as_u64().unwrap_or(0).saturating_sub(1));state["failed"]=json!(state["failed"].as_u64().unwrap_or(0)+1);state["at"]=json!(crate::dashboard::now());drop(states);rt.log(&p.id,"subscription","Uma autorização Twitch foi revogada. Confira a conta do canal.","error");
+  if v["payload"]["subscription"]["type"]=="channel.channel_points_custom_reward_redemption.add"{return Err("Assinatura de resgates revogada; confira a autorização do canal".into())}
  },
  "session_reconnect"=>{
  let target=v["payload"]["session"]["reconnect_url"].as_str().ok_or("Reconexão sem URL")?;
@@ -262,6 +269,12 @@ pub async fn youtube(rt:Arc<Runtime>,p:Profile)->Result<(),String>{
 #[cfg(test)] mod tests {
  use super::*;
  fn profile()->Profile {serde_json::from_value(json!({"id":"p","name":"P","platform":"twitch","channel":"thenees","channelId":"123","botId":"456"})).unwrap()}
+ #[test] fn redemption_subscription_includes_future_rewards(){
+  let p=profile();let specs=channel_subscriptions(&p);
+  let reward=specs.iter().find(|s|s.0=="channel.channel_points_custom_reward_redemption.add").unwrap();
+  assert_eq!(reward.1,"1");assert_eq!(reward.2,json!({"broadcaster_user_id":"123"}));
+  assert!(reward.2.get("reward_id").is_none(),"não congelar a lista de recompensas na conexão");
+ }
  #[test] fn chat_body_keeps_the_reply_thread_only_when_asked(){
   let p=profile();
   let body=chat_body(&p,"Valeu demais!",false,Some("msg-9"));

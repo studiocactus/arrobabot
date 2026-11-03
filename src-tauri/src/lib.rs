@@ -242,6 +242,7 @@ pub async fn dispatch(rt:Arc<Runtime>,op:&str,args:Value)->R<Value>{
  "voiceResgate.get"=>{let profile=rt.db.profile(&p)?;Ok(crate::voice_redemptions::view(&rt,&profile))},
  "voiceResgate.save"=>{let profile=rt.db.profile(&p)?;crate::voice_redemptions::save(&rt,&profile,&args["config"])},
  "voiceResgate.cancel"=>{let profile=rt.db.profile(&p)?;crate::voice_redemptions::cancel_all(&rt,&profile).await},
+ "voiceResgate.retry"=>{let profile=rt.db.profile(&p)?;crate::voice_redemptions::retry(&rt,&profile,args["id"].as_str().unwrap_or(""),args["confirmation"]==true).await},
  "voiceResgate.recover"=>{let profile=rt.db.profile(&p)?;crate::voice_redemptions::recover(&rt,&profile).await},
  "voiceResgate.testApply"=>{let profile=rt.db.profile(&p)?;crate::voice_redemptions::apply_manual(&rt,&profile,args["voiceId"].as_str().unwrap_or(""),"Teste da tela",args["seconds"].as_u64().unwrap_or(60),"").await.map(|msg|json!({"message":msg}))},
  _=>Err("Operação desconhecida".into())
@@ -262,6 +263,7 @@ pub fn run(){
   }
  });
  let timer_rt=rt.clone();tauri::async_runtime::spawn(timers::run(timer_rt));
+ let voice_rt=rt.clone();tauri::async_runtime::spawn(voice_redemptions::monitor(voice_rt));
  let dashboard_rt=rt.clone();tauri::async_runtime::spawn(dashboard::monitor(dashboard_rt));
  let scheduler_rt=rt.clone();tauri::async_runtime::spawn(scheduler::run(scheduler_rt));
  let spotify_rt=rt.clone();tauri::async_runtime::spawn(spotify::run(spotify_rt));
