@@ -1,4 +1,36 @@
-use crate::{engine::Runtime, model::Profile, secrets};
+use crate::{engine::Runtime, model::Profile};
+
+/// Fronteira com o cofre do sistema. Em teste vira memória: a suíte não depende
+/// do credenciário da máquina nem deixa o segredo de teste para trás.
+#[cfg(not(test))]
+use crate::secrets as vault;
+#[cfg(test)]
+mod vault {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    fn memory() -> &'static Mutex<HashMap<String, String>> {
+        static M: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+        M.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+    pub fn get(profile: &str, key: &str) -> Result<String, String> {
+        memory()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&format!("{profile}:{key}"))
+            .cloned()
+            .ok_or_else(|| "Credencial não configurada".into())
+    }
+    pub fn set(profile: &str, key: &str, value: &str) -> Result<(), String> {
+        let mut m = memory().lock().unwrap_or_else(|e| e.into_inner());
+        let key = format!("{profile}:{key}");
+        if value.is_empty() {
+            m.remove(&key);
+        } else {
+            m.insert(key, value.into());
+        }
+        Ok(())
+    }
+}
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -264,7 +296,7 @@ async fn fetch_token(rt: &Arc<Runtime>, profile_id: &str) -> Result<String, Stri
     if let Some((token, until)) = token_cache().lock().unwrap().get(profile_id) {
         if *until > Instant::now() { return Ok(token.clone()); }
     }
-    let secret = secrets::get(profile_id, "client_secret")
+    let secret = vault::get(profile_id, "client_secret")
         .map_err(|_| "Client Secret não salvo no cofre. Use Salvar segredo.")?;
     let body = format!(
         "grant_type=client_credentials&client_id={}&client_secret={}",
@@ -396,7 +428,7 @@ pub async fn operation(rt: &Arc<Runtime>, p: &str, op: &str, args: &Value) -> Re
                 rt.db.set_module(p, MODULE, &serde_json::to_value(&cfg).map_err(|e| e.to_string())?)?;
             }
             if let Some(sec) = args["clientSecret"].as_str().filter(|s| !s.trim().is_empty()) {
-                secrets::set(p, "client_secret", sec.trim())?;
+                vault::set(p, "client_secret", sec.trim())?;
             }
             // Credencial nova invalida o aviso antigo e o token em memória: o
             // próximo ciclo — ou o "Conferir agora" — renova já com o que foi

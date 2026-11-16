@@ -78,5 +78,5 @@ Acima do formulário, as abas **Fields · HTML · CSS · JS · Data** abrem o c�
 - “Primeira mensagem” vale desde que o BotLive abriu, não a primeira da vida no canal.
 - A sincronização de deleções depende da Twitch entregar os eventos de moderação ao bot; se uma assinatura falhar na conexão, o erro aparece no Histórico e as mensagens apagadas ficam até sair por tempo ou limite.
 - No YouTube as mensagens entram sem badges, sem emotes e sem cor de nome; o Kick não entrega eventos de chat ao bot nesta versão.
-- No modo código, `scripts` dentro do HTML não executam (o que é código entra na aba JS), e imagens ou fontes externas do seu CSS podem ser bloqueadas na prévia do aplicativo pela política de segurança — na fonte do OBS elas carregam. O JS roda sem sandbox além do escopo: escreva só código seu.
+- No modo código, `scripts` dentro do HTML não executam (o que é código entra na aba JS), e imagens ou fontes externas do seu CSS podem ser bloqueadas na prévia do aplicativo pela política de segurança — na fonte do OBS elas carregam. Os CDNs de emotes de terceiros (BTTV, 7TV e FFZ) e a capa do Spotify são liberados para a prévia. O JS roda sem sandbox além do escopo: escreva só código seu.
 - A coluna ocupa o lado da cena que você escolher; se cobrir a meta ou os alertas, ajuste o alinhamento aqui ou as margens do overlay.

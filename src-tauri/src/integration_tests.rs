@@ -1850,3 +1850,17 @@ async fn reusable_actions_share_context_and_export_without_external_references()
  let exported=presets::export(&rt,&p.id,"flow","Etapas",vec![f.id.clone()]).unwrap();assert_eq!(exported["data"]["flows"][0]["actions"][1]["kind"],"overlay");assert_eq!(exported["data"]["flows"][0]["layout"]["nodes"][0]["data"]["action"]["kind"],"overlay");
  assert_eq!(rt.runs.list(&p.id)[0].steps[1].kind,"overlay");
 }
+
+#[tokio::test]
+async fn changing_the_channel_disconnects_but_cosmetic_edits_do_not(){
+ let dir=tempfile::tempdir().unwrap();let rt=Runtime::new(dir.path().into()).unwrap();
+ let p=profile("Canal antigo");rt.db.save_profile(&p).unwrap();
+ rt.status(&p.id,"online");
+ let mut cosmetic=p.clone();cosmetic.name="Canal antigo (novo nome)".into();
+ dispatch(rt.clone(),"profile.save",json!({"profile":cosmetic.clone()})).await.unwrap();
+ assert_eq!(rt.statuses.lock().unwrap().get(&p.id).map(String::as_str),Some("online"),"mudar só o nome não derruba a conexão");
+ cosmetic.channel="canal-novo".into();
+ dispatch(rt.clone(),"profile.save",json!({"profile":cosmetic})).await.unwrap();
+ assert_eq!(rt.statuses.lock().unwrap().get(&p.id).map(String::as_str),Some("offline"),"o canal novo exige uma nova conexão para valer");
+ assert_eq!(rt.db.profile(&p.id).unwrap().channel,"canal-novo");
+}

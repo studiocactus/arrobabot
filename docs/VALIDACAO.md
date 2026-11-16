@@ -1,5 +1,13 @@
 # Registro de validação
 
+## Atualização 0.20.27
+
+QA de ponta a ponta do código com correções de portabilidade, política de segurança e reconexão. O build Rust passou a compilar fora do Windows (o TTS continua Windows-only, agora com mensagem explícita); a CSP libera a API local de áudio e os CDNs de emotes/Spotify usados pela prévia; alterar nome/ID do canal desconecta a sessão antiga; e o teste da LivePix não depende mais do cofre real.
+
+Executado: `npm run check` aprovado; 188 testes Vitest (3 novos de CSP); 141 cenários Playwright aprovados (os 12 de voz usaram o Chromium do sistema por limitação ARM/musl do ambiente de QA); 472 testes Rust aprovados, 0 falhas e 3 ignorados, incluindo o novo teste de troca de canal; `npm run build`, `npm run test:updates` (9/9), `npm run update:check` e `npm run docs` (33 capítulos) aprovados.
+
+A compilação Windows assinada, o instalador NSIS/MSI e a publicação do manifesto ficam a cargo da CI do GitHub no push da `main`; o resultado real da CI é registrado na release. Não houve homologação com contas reais de Twitch, YouTube, Kick, Discord, Spotify, LivePix ou Pulsoid, nem com OBS, Voicemod ou Windows reais — essa pendência externa continua na matriz de aceite e não é declarada como concluída por esta validação.
+
 ## Atualização 0.20.14
 
 Discord: conexão automática ao abrir para perfis ativados, reconexão por heartbeat, evento de membro corrigido, controles de cargo na tela, regras de moderação separadas e aniversário pelo horário local. Shoutout e ganks: painel de raid com destaque, mensagem fixa ou IA e correção da duplicação do fluxo ao salvar após ativar. O diagnóstico detalhado do Discord está em [Auditoria Discord](AUDITORIA-DISCORD.md).

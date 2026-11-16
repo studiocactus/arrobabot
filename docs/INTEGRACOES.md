@@ -118,7 +118,7 @@ Quem ainda usa os efeitos internos antigos (fina, grossa, robô, engraçada, eco
 | Conectado | Adaptador conectado; ainda confira o recebimento de uma mensagem |
 | Reconectando | A conexão caiu ou falhou; o aplicativo tentará novamente |
 
-Se o estado não estabilizar, consulte Histórico antes de repetir a autorização. Alterar o Client ID ou a plataforma desconecta o perfil e remove suas autorizações anteriores. Para mudanças de identificação do canal, salve e desconecte/conecte novamente.
+Se o estado não estabilizar, consulte Histórico antes de repetir a autorização. Alterar o Client ID ou a plataforma desconecta o perfil e remove suas autorizações anteriores. Alterar o **nome do canal** ou o **ID do canal** também desconecta a sessão atual, para o bot não continuar no canal antigo: salve e clique em **Conectar** novamente. Mudar só o **nome do perfil** não derruba a conexão.
 
 ## Restrições e exclusão
 

@@ -10,14 +10,18 @@ use crate::engine::Runtime;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+use std::sync::Mutex;
+#[cfg(windows)]
+use std::time::{Duration, Instant};
 #[cfg(windows)]
 use tokio::process::Command;
 
 /// Lista de vozes em cache (a lista não muda de minuto a minuto).
+#[cfg(windows)]
 static VOICES: Mutex<Option<(Value, Instant)>> = Mutex::new(None);
+#[cfg(windows)]
 const VOICES_TTL: Duration = Duration::from_secs(600);
 
 /// Script fixo: voz, texto e saída entram por variáveis de ambiente apontando
@@ -244,6 +248,12 @@ fn cleanup(dir: &Path, keep: usize) {
     }
 }
 
+#[cfg(not(windows))]
+async fn generate(_voice: &str, _rate: i32, _text: &str, _wav: &Path) -> Result<(), String> {
+    Err("Texto para voz disponível apenas no Windows".into())
+}
+
+#[cfg(windows)]
 async fn generate(voice: &str, rate: i32, text: &str, wav: &Path) -> Result<(), String> {
     let dir = wav.parent().ok_or("Caminho inválido")?;
     std::fs::create_dir_all(dir).map_err(|_| "Não foi possível criar a pasta de áudio do perfil")?;
