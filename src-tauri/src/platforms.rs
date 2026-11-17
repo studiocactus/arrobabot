@@ -35,15 +35,40 @@ fn chat_body(p:&Profile,text:&str,pin:bool,reply:Option<&str>)->Value{
  body
 }
 async fn chat_message(rt:&Runtime,p:&Profile,token:&str,text:&str,pin:bool,reply:Option<&str>)->Result<(),String>{
+ if p.channel_id.is_empty()||p.bot_id.is_empty(){return Err("Autorize as contas do canal e do bot em Perfis antes de enviar".into())}
+ if !p.channel_id.chars().all(|c|c.is_ascii_digit()){return Err("O ID do canal não é numérico. Reautorize a conta do canal em Perfis para preencher o ID correto.".into())}
+ crate::twitch_ops::check_chat(rt,p,token).await?;
  let body=chat_body(p,text,pin,reply);
  let res=crate::helix::post(&rt.http,p,token,"chat/messages",&[]).json(&body).send().await.map_err(|_|"Não foi possível enviar a mensagem")?;
+ let status=res.status().as_u16();
  if !res.status().is_success(){
-  let status=res.status().as_u16();
-  if pin&&status==401{return Err(refused("Mensagem fixada",status))}
-  return Err(if pin&&status==403{"Mensagem fixada recusada: marque o bot como moderador do canal e autorize novamente a conta".into()}else{format!("Envio recusado: HTTP {status}. Confira autorização e permissões.")})
+  let detail=res.json::<Value>().await.ok()
+   .and_then(|v|v["message"].as_str().or_else(||v["error"].as_str()).map(str::to_owned))
+   .filter(|s|!s.is_empty())
+   .map(|s|format!(" Motivo da Twitch: {s}"))
+   .unwrap_or_default();
+  let prefix=if pin{"Mensagem fixada recusada"}else{"Envio recusado"};
+  return Err(format!("{prefix}: HTTP {status}.{detail} Confira a conta do bot, o ID do canal e as permissões."));
  }
  let v:Value=res.json().await.map_err(|_|"Resposta de envio inválida")?;
- if v["data"][0]["is_sent"]!=true{return Err("A Twitch não publicou a mensagem (limite ou restrição do canal)".into())}
+ if v["data"][0]["is_sent"]!=true{
+  let code=v["data"][0]["drop_reason"]["code"].as_str().unwrap_or("");
+  let why=v["data"][0]["drop_reason"]["message"].as_str().unwrap_or("");
+  let hint=match code{
+   "msg_duplicate"=>"A mensagem é idêntica à anterior enviada em menos de 30 s; varie o texto ou aguarde 30 s.",
+   "followers_only_mode"=>"O canal está em modo só seguidores; o bot precisa seguir o canal ou ser moderador.",
+   "subs_only_mode"=>"O canal está em modo só assinantes; torne o bot moderador do canal.",
+   "verified_account"|"verified_phone_number"=>"O canal exige conta verificada; verifique o e-mail/telefone da conta do bot.",
+   "user_banned"=>"A conta do bot está banida deste canal.",
+   "user_timed_out"=>"A conta do bot está em timeout neste canal.",
+   "slow_mode"=>"O canal está em modo lento; aguarde antes de enviar de novo.",
+   "automod_held"=>"O AutoMod reteve a mensagem para revisão.",
+   "msg_rejected"=>"A Twitch recusou o texto pelas regras do canal.",
+   _=>"A Twitch não publicou a mensagem.",
+  };
+  let detail=if why.is_empty(){String::new()}else{format!(" ({why})")};
+  return Err(format!("{hint}{detail}"))
+ }
  Ok(())
 }
 async fn announce(rt:&Runtime,p:&Profile,text:&str,color:&str)->Result<(),String>{

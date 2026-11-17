@@ -219,6 +219,7 @@ fn required_scopes(op:&str)->&'static [&'static str]{
   "clip"=>&["clips:edit"],
   "shoutout"=>&["moderator:manage:shoutouts"],
   "followage"=>&["moderator:read:followers"],
+  "chat"=>&["user:write:chat"],
   _=>&[],
  }
 }
@@ -240,6 +241,12 @@ async fn require_scopes(rt:&Runtime,p:&Profile,account:&str,op:&str,token:&str)-
  let missing:Vec<&str>=need.iter().copied().filter(|s|!have.contains(s)).collect();
  if missing.is_empty(){return Ok(())}
  Err(format!("O token da conta {account} não tem os escopos: {}. Reautorize a conta {account} em Perfis usando a versão atual do programa.",missing.join(", ")))
+}
+/// Confere o token do bot antes de postar no chat: precisa ser da mesma conta
+/// registrada no perfil, ter `user:write:chat` e o mesmo Client ID. Sem isso a
+/// Twitch responde 400 e a tela só dizia "confira autorização".
+pub(crate) async fn check_chat(rt:&Runtime,p:&Profile,token:&str)->Result<(),String>{
+ require_scopes(rt,p,"do bot","chat",token).await
 }
 /// O alvo do clipe é o canal do perfil. Com o canal apontando para a conta do
 /// bot (acontece quando a autorização é feita no navegador com a conta errada),

@@ -1,5 +1,11 @@
 # Registro de validação
 
+## Atualização 0.20.30
+
+O gatilho passou a casar, mas a Twitch recusava o envio com HTTP 400 e o Histórico não mostrava o motivo. A versão valida antes do envio se o token do bot é da conta registrada, tem `user:write:chat` e o mesmo Client ID, e exibe o corpo do erro e o `drop_reason` da Twitch quando a mensagem é recusada.
+
+Executado em Linux: `npm run check`, 188 testes Vitest, `npm run build`, 9 testes de scripts, `npm run update:check` e 472 testes Rust (0 falhas, 3 ignorados). A CI Windows no push compila a checagem nova, roda Rust e Playwright e publica o instalador assinado. Não houve teste com a conta real; o novo texto deve revelar o motivo exato no próximo envio.
+
 ## Atualização 0.20.29
 
 `Windows error 8` no Credential Manager é `ERROR_NOT_ENOUGH_MEMORY` e, na prática, cofre cheio. A versão adiciona um terceiro caminho de gravação: arquivo criptografado com DPAPI na pasta de dados, vinculado ao usuário do Windows, usado quando o cofre normal e o Credential Manager com persistência local falham.
