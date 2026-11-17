@@ -187,7 +187,7 @@ async fn ai_answer_uses_live_state_base_and_per_action_controls(){
  let mut a=Action{kind:"ai".into(),text:"oi".into(),..Default::default()};a.ai_knowledge="off".into();
  assert!(!a.knowledge(&p2.ai));
 }
-fn profile(name:&str)->Profile{Profile{id:uuid::Uuid::new_v4().to_string(),name:name.into(),platform:"twitch".into(),channel:name.into(),channel_id:"123".into(),bot_id:"456".into(),client_id:"client".into(),blocklist:vec!["proibido".into()],topics:vec![],editors:vec![],ai:AiConfig::default(),modules:json!({"points":true,"raffles":true,"predictions":true,"queue":true})}}
+fn profile(name:&str)->Profile{Profile{id:uuid::Uuid::new_v4().to_string(),name:name.into(),platform:"twitch".into(),channel:name.into(),channel_id:"123".into(),bot_id:"456".into(),client_id:"client".into(),blocklist:vec!["proibido".into()],topics:vec![],editors:vec![],third_party:false,ai:AiConfig::default(),modules:json!({"points":true,"raffles":true,"predictions":true,"queue":true})}}
 fn event(p:&Profile,text:&str,simulated:bool)->Event{Event{id:uuid::Uuid::new_v4().to_string(),profile_id:p.id.clone(),kind:"chat".into(),user:"Ana".into(),user_id:"ana".into(),role:"everyone".into(),message:text.into(),data:Value::Null,simulated,rehearsal:false}}
 fn flow(p:&Profile)->Flow{Flow{id:uuid::Uuid::new_v4().to_string(),profile_id:p.id.clone(),name:"Teste".into(),trigger:Trigger{kind:"command".into(),pattern:"!oi".into(),cooldown:5,user_cooldown:5,..Default::default()},actions:vec!["Um $user","Dois","Três"].into_iter().map(|s|Action{kind:"chat".into(),text:s.into(),target:"".into(),value:0,condition:"".into(),..Default::default()}).collect(),..Default::default()}}
 #[tokio::test]
@@ -1863,4 +1863,16 @@ async fn changing_the_channel_disconnects_but_cosmetic_edits_do_not(){
  dispatch(rt.clone(),"profile.save",json!({"profile":cosmetic})).await.unwrap();
  assert_eq!(rt.statuses.lock().unwrap().get(&p.id).map(String::as_str),Some("offline"),"o canal novo exige uma nova conexão para valer");
  assert_eq!(rt.db.profile(&p.id).unwrap().channel,"canal-novo");
+}
+
+#[tokio::test]
+async fn third_party_profile_is_owner_only(){
+ let dir=tempfile::tempdir().unwrap();let rt=Runtime::new(dir.path().into()).unwrap();
+ let mut p=profile("Canal de terceiros");p.third_party=true;p.editors=vec!["mod".into()];rt.db.save_profile(&p).unwrap();
+ *rt.actor.lock().unwrap()="mod".into();
+ assert!(!crate::access::allowed(&rt,&p));
+ assert!(dispatch(rt.clone(),"flows",json!({"profileId":p.id})).await.is_err());
+ *rt.actor.lock().unwrap()="owner".into();
+ assert!(crate::access::allowed(&rt,&p));
+ assert!(dispatch(rt.clone(),"flows",json!({"profileId":p.id})).await.is_ok());
 }

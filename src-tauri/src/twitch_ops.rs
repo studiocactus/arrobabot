@@ -763,7 +763,7 @@ async fn fetch_follow_age(rt:&Arc<Runtime>,p:&Profile,target_login:&str,target_i
  /// A raid traz o canal de origem no evento: o destaque é para quem chegou,
  /// nunca para o canal atual — e o nome não é presumido de lugar nenhum.
  #[test] fn o_destaque_da_raid_usa_quem_mandou_a_raid(){
-  let p=Profile{id:"p".into(),name:"P".into(),platform:"twitch".into(),channel:"canal".into(),channel_id:"1".into(),bot_id:"2".into(),client_id:String::new(),blocklist:vec![],topics:vec![],editors:vec![],ai:Default::default(),modules:json!({})};
+  let p=Profile{id:"p".into(),name:"P".into(),platform:"twitch".into(),channel:"canal".into(),channel_id:"1".into(),bot_id:"2".into(),client_id:String::new(),blocklist:vec![],topics:vec![],editors:vec![],third_party:false,ai:Default::default(),modules:json!({})};
   let mut e=Event{id:"m1".into(),profile_id:"p".into(),kind:"raid".into(),user:"RaidMan".into(),user_id:"78".into(),role:"everyone".into(),message:String::new(),data:json!({"from_broadcaster_user_login":"raidman","from_broadcaster_user_name":"RaidMan","viewers":42}),simulated:false,rehearsal:false};
   assert_eq!(event_actor_login(&e).as_deref(),Some("raidman"));
   e.kind="chat".into();e.data=json!({"message_id":"m1"});
@@ -774,7 +774,7 @@ async fn fetch_follow_age(rt:&Arc<Runtime>,p:&Profile,target_login:&str,target_i
  /// O alvo do clipe nunca é a conta do bot: o canal errado faria a Twitch
  /// responder "Channel offline" de quem não está ao vivo.
  #[test] fn o_alvo_do_clipe_nunca_e_a_conta_do_bot(){
-  let mut p=Profile{id:uuid::Uuid::new_v4().to_string(),name:"Canal".into(),platform:"twitch".into(),channel:"canal".into(),channel_id:"123".into(),bot_id:"456".into(),client_id:String::new(),blocklist:vec![],topics:vec![],editors:vec![],ai:Default::default(),modules:json!({})};
+  let mut p=Profile{id:uuid::Uuid::new_v4().to_string(),name:"Canal".into(),platform:"twitch".into(),channel:"canal".into(),channel_id:"123".into(),bot_id:"456".into(),client_id:String::new(),blocklist:vec![],topics:vec![],editors:vec![],third_party:false,ai:Default::default(),modules:json!({})};
   assert_eq!(clip_target(&p).unwrap(),"123");
   p.bot_id="123".into();
   let err=clip_target(&p).unwrap_err();

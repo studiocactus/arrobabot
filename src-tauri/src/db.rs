@@ -88,7 +88,7 @@ impl Db {
 }
 #[cfg(test)] mod tests {
  use super::*;
- fn p()->Profile {Profile{id:uuid::Uuid::new_v4().to_string(),name:"Teste".into(),platform:"twitch".into(),channel:"teste".into(),channel_id:"".into(),bot_id:"".into(),client_id:"".into(),blocklist:vec![],topics:vec![],editors:vec![],ai:AiConfig::default(),modules:Value::Null}}
+ fn p()->Profile {Profile{id:uuid::Uuid::new_v4().to_string(),name:"Teste".into(),platform:"twitch".into(),channel:"teste".into(),channel_id:"".into(),bot_id:"".into(),client_id:"".into(),blocklist:vec![],topics:vec![],editors:vec![],third_party:false,ai:AiConfig::default(),modules:Value::Null}}
  #[test] fn isolation_keeps_profiles_apart() {
  let d=Db::open(Path::new(":memory:")).unwrap();let a=p();let b=p();d.save_profile(&a).unwrap();d.save_profile(&b).unwrap();
  d.delete_profile(&a.id).unwrap();assert_eq!(d.profiles().unwrap().len(),1);assert!(d.profile(&b.id).is_ok());

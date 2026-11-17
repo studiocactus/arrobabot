@@ -11,6 +11,9 @@ pub struct Profile {
  #[serde(default)] pub blocklist:Vec<String>,
  #[serde(default)] pub topics:Vec<String>,
  #[serde(default)] pub editors:Vec<String>,
+ /// Canal de terceiros: só a conta do bot é necessária; o ID do canal é
+ /// resolvido pelo nome ao conectar. Apenas o proprietário pode usar o perfil.
+ #[serde(default)] pub third_party:bool,
  #[serde(default)] pub ai:AiConfig,
  #[serde(default)] pub modules:Value,
 }

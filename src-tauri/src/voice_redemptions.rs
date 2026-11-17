@@ -1539,7 +1539,7 @@ mod tests {
   let before = m.loads().len();
   // Outro perfil tem as regras dele: o chat deste perfil nunca pega a do
   // vizinho, e o chat do vizinho dispara a voz do vizinho.
-  let other = Profile { id: uuid::Uuid::new_v4().to_string(), name: "Outro".into(), platform: "twitch".into(), channel: "outro".into(), channel_id: "2".into(), bot_id: "b".into(), client_id: "c".into(), blocklist: vec![], topics: vec![], editors: vec![], ai: Default::default(), modules: json!({}) };
+  let other = Profile { id: uuid::Uuid::new_v4().to_string(), name: "Outro".into(), platform: "twitch".into(), channel: "outro".into(), channel_id: "2".into(), bot_id: "b".into(), client_id: "c".into(), blocklist: vec![], topics: vec![], editors: vec![], third_party: false, ai: Default::default(), modules: json!({}) };
   rt.db.save_profile(&other).unwrap();
   setup_with(&rt, &other, cfg_json(&[command_binding("!alien", "moderator", "alien", 60, 0, "queue")], 3)).await;
   on_chat(&rt, &p, &chat(&p.id, "!alien", "broadcaster")).await;

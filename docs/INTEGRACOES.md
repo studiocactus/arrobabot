@@ -54,6 +54,16 @@ Cada perfil é uma live independente: conexão, comandos, memórias, rótulos e 
 5. Se usar **Rótulos OBS**, escolha uma pasta diferente por perfil: os nomes dos `.txt` são iguais e a mesma pasta misturaria as lives. O BotLive recusa a pasta repetida.
 6. Comandos de voz e escuta valem para o perfil selecionado no momento; o resto roda sozinho em cada live.
 
+## Canal de terceiros pelo nome
+
+Para usar o bot em um canal que não é seu, crie um perfil Twitch, informe o **Client ID** e o **nome do canal**, marque **Canal de terceiros (somente proprietário)** e autorize **apenas a conta do bot**. Ao clicar em **Conectar**, o BotLive resolve o nome para o ID numérico usando a conta do bot; não é necessário autorizar a conta do canal.
+
+O perfil fica visível e utilizável **somente pelo proprietário** do acesso local. Moderadores/editores não conseguem abrir, editar nem conectar esse perfil, mesmo que o nome deles esteja na lista de editores.
+
+Funcionam no canal de terceiros: chat (envio e recebimento), comandos, respostas, timers, automações que não dependem da conta do canal, IA, memórias, pontos, economia local, Discord e as camadas de overlay que não consultam a conta do canal.
+
+Dependem da conta do canal e ficam indisponíveis nesse modo: alertas de follow/sub/raid/resgate, rótulos OBS, leitura de inscrições/resgates, anúncios, mensagem fixada, destaque de canal e dados de audiência da plataforma. O bot precisa ter permissão para ler e enviar no chat; se o canal estiver em modo só seguidores/assinantes ou o bot não for moderador, a Twitch recusa e o Histórico mostra o motivo. Torne a conta do bot moderadora do canal quando o streamer permitir.
+
 ## YouTube — preparação e autorização
 
 1. Prepare um projeto com YouTube Data API habilitada e uma configuração OAuth compatível com aplicativo local.

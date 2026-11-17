@@ -125,6 +125,17 @@ async fn plain(rt:&Runtime,p:&Profile,text:&str)->Result<(),String>{
  if !res.status().is_success(){return Err(format!("Envio recusado: HTTP {}. Confira autorização e permissões.",res.status().as_u16()))}
  Ok(())
 }
+/// Resolve o ID numérico de um canal Twitch pelo login, usando a conta do bot.
+/// É o que permite usar o bot em um canal de terceiros apenas pelo nome.
+pub async fn resolve_channel(client:&reqwest::Client,p:&Profile,token:&str)->Result<String,String>{
+ let login=p.channel.trim().trim_start_matches('@');
+ if login.is_empty(){return Err("Digite o nome do canal da Twitch".into())}
+ if !crate::twitch_ops::login_chars(login){return Err("Nome de canal inválido: use letras, números, _ ou -".into())}
+ let res=crate::helix::get(client,p,token,"users",&[("login",login)]).send().await.map_err(|_|"Não foi possível consultar o canal na Twitch")?;
+ if !res.status().is_success(){return Err(format!("A Twitch recusou a consulta do canal (HTTP {})",res.status().as_u16()))}
+ let v:Value=res.json().await.map_err(|_|"Resposta da Twitch inválida")?;
+ v["data"][0]["id"].as_str().filter(|s|!s.is_empty()).map(str::to_owned).ok_or_else(||format!("Canal @{login} não encontrado na Twitch"))
+}
 pub async fn twitch(rt:Arc<Runtime>,p:Profile)->Result<(),String>{
  tokio::select!{result=twitch_events(rt.clone(),p.clone())=>result,_=crate::presence::run(rt,p)=>Ok(())}
 }
@@ -262,7 +273,10 @@ pub fn normalize_twitch(p:&Profile,v:&Value)->Option<Event>{
  // payload, e responder no fio usa o da mensagem.
  let mut data=payload.clone();
  if from_bot{if data.is_object(){data["bot"]=true.into()}}
- if let Some(mid)=v["metadata"]["message_id"].as_str(){if data.is_object(){data["message_id"]=mid.into()}}
+ // `event.message_id` é o ID da mensagem de chat (usado no fio); o
+ // metadata.message_id identifica a notificação e fica como e.id.
+ let chat_mid=payload["message_id"].as_str().or_else(||v["metadata"]["message_id"].as_str());
+ if let Some(mid)=chat_mid{if data.is_object(){data["message_id"]=mid.into()}}
  Some(Event{id:v["metadata"]["message_id"].as_str()?.into(),profile_id:p.id.clone(),kind:kind.into(),user:payload["chatter_user_name"].as_str().or(payload["user_name"].as_str()).or(payload["target_user_name"].as_str()).or(payload["from_broadcaster_user_name"].as_str()).or(payload["broadcaster_user_name"].as_str()).unwrap_or("espectador").into(),user_id:user_id.into(),role:role.into(),message:payload["message"]["text"].as_str().or(payload["message"].as_str()).or(payload["message_id"].as_str()).or(payload["user_input"].as_str()).or(payload["category_name"].as_str()).unwrap_or("").into(),data,simulated:false,rehearsal:false})
 }
 pub async fn youtube(rt:Arc<Runtime>,p:Profile)->Result<(),String>{
@@ -348,7 +362,14 @@ pub async fn youtube(rt:Arc<Runtime>,p:Profile)->Result<(),String>{
   assert_eq!((e.kind.as_str(),e.user.as_str()),("subscription","Subzado"));
   assert_eq!(e.data["tier"],"2000");
  }
- #[test] fn channel_update_tells_the_live_state_which_category_is_on() {
+ #[test] fn chat_reply_uses_the_chat_message_id_not_the_notification_id() {
+ let p=profile();
+ let v=json!({"metadata":{"subscription_type":"channel.chat.message","message_id":"notification-id"},"payload":{"event":{"chatter_user_id":"77","chatter_user_name":"Ana","message_id":"chat-id","message":{"text":"cleitin"}}}});
+ let e=normalize_twitch(&p,&v).unwrap();
+ assert_eq!(e.id,"notification-id","deduplicação usa a notificação");
+ assert_eq!(e.data["message_id"],"chat-id","o fio usa o ID da mensagem de chat");
+}
+#[test] fn channel_update_tells_the_live_state_which_category_is_on() {
   let p=profile();
   let v=json!({"metadata":{"subscription_type":"channel.update","message_id":"m1"},"payload":{"event":{"broadcaster_user_id":"123","broadcaster_user_name":"Thenees","title":"Ranked","category_name":"Counter-Strike 2"}}});
   let e=normalize_twitch(&p,&v).unwrap();
@@ -363,5 +384,6 @@ pub async fn youtube(rt:Arc<Runtime>,p:Profile)->Result<(),String>{
   let said=normalize_twitch(&p,&chat).expect("a fala do bot chega ao chat do overlay");
   assert_eq!(said.kind,"chat");
   assert_eq!(said.data["bot"],true,"marcada como bot para o overlay e para os filtros");
+  assert_eq!(said.data["message_id"],"m3","sem event.message_id, usa o da notificação");
  }
 }

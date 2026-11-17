@@ -626,7 +626,7 @@ mod tests {
             client_id: String::new(),
             blocklist: vec![],
             topics: vec![],
-            editors: vec![],
+            editors: vec![], third_party: false,
             ai: Default::default(),
             modules: json!({}),
         }

@@ -1,5 +1,13 @@
 # Registro de validação
 
+## Atualização 0.20.31
+
+Correção do fio de resposta: o BotLive usava o ID da notificação do EventSub como pai e a Twitch recusava com “Message cannot be replied to”. O fio agora usa `event.message_id`, o ID real da mensagem de chat; o ID da notificação continua na deduplicação.
+
+Também foi adicionado o canal de terceiros por nome: o proprietário autoriza só a conta do bot, digita o login do canal e o ID é resolvido ao conectar. O perfil fica restrito ao proprietário; chat/comandos/overlays locais funcionam, e os eventos que exigem a conta do canal continuam indisponíveis.
+
+Executado em Linux: `npm run check`, 188 testes Vitest, `npm run build`, 9 testes de scripts, `npm run update:check` e a suíte Rust com teste novo de isolamento do perfil de terceiros. A CI Windows compila, roda Rust/Playwright e publica o instalador assinado. Não houve conta real de terceiros nesta validação.
+
 ## Atualização 0.20.30
 
 O gatilho passou a casar, mas a Twitch recusava o envio com HTTP 400 e o Histórico não mostrava o motivo. A versão valida antes do envio se o token do bot é da conta registrada, tem `user:write:chat` e o mesmo Client ID, e exibe o corpo do erro e o `drop_reason` da Twitch quando a mensagem é recusada.

@@ -1346,7 +1346,7 @@ pub(crate) mod testkit {
    client_id: "client".into(),
    blocklist: vec![],
    topics: vec![],
-   editors: vec![],
+   editors: vec![], third_party: false,
    ai: crate::model::AiConfig::default(),
    modules: json!({"points": true, "raffles": true, "predictions": true, "queue": true}),
   }

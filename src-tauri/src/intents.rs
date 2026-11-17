@@ -231,7 +231,7 @@ mod tests {
    client_id: "c".into(),
    blocklist: vec![],
    topics: vec![],
-   editors: vec![],
+   editors: vec![], third_party: false,
    ai: crate::model::AiConfig::default(),
    modules: json!({"voice": true}),
   }

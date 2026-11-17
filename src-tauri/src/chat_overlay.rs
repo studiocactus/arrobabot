@@ -535,7 +535,7 @@ mod tests {
     async fn emote_de_terceiros_vira_imagem_pelo_nome() {
         let dir = tempfile::tempdir().unwrap();
         let rt = crate::engine::Runtime::new(dir.path().join("app")).unwrap();
-        let p = crate::model::Profile{id:uuid::Uuid::new_v4().to_string(),name:"P".into(),platform:"twitch".into(),channel:"c".into(),channel_id:"1".into(),bot_id:"b".into(),client_id:"cli".into(),blocklist:vec![],topics:vec![],editors:vec![],ai:Default::default(),modules:json!({})};
+        let p = crate::model::Profile{id:uuid::Uuid::new_v4().to_string(),name:"P".into(),platform:"twitch".into(),channel:"c".into(),channel_id:"1".into(),bot_id:"b".into(),client_id:"cli".into(),blocklist:vec![],topics:vec![],editors:vec![],third_party:false,ai:Default::default(),modules:json!({})};
         rt.db.save_profile(&p).unwrap();
         rt.db.set_module(&p.id, "ai_emotes", &json!({"ext": {"KappaExt": "https://cdn.7tv.app/emote/1/3x.webp"}})).unwrap();
         let f = resolve_ext(&rt, &p.id, json!([{"t": "t", "v": "olha o KappaExt aí "}]));

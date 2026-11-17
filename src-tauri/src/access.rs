@@ -2,7 +2,7 @@ use crate::{engine::Runtime,secrets,model::Profile};
 use serde_json::{json,Value};
 fn valid(name:&str)->bool{!name.is_empty()&&name.len()<=40&&name.chars().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||c=='_'||c=='-')}
 pub fn current(rt:&Runtime)->String{rt.actor.lock().unwrap().clone()}
-pub fn allowed(rt:&Runtime,p:&Profile)->bool{let user=current(rt);user=="owner"||p.editors.contains(&user)}
+pub fn allowed(rt:&Runtime,p:&Profile)->bool{let user=current(rt);user=="owner"||(!p.third_party&&p.editors.contains(&user))}
 pub fn guard(rt:&Runtime,op:&str,args:&Value)->Result<(),String>{
  if op.starts_with("access."){return Ok(())}
  let actor=current(rt);if actor=="locked"{return Err("SESSION_LOCKED".into())}
@@ -16,10 +16,10 @@ pub fn guard(rt:&Runtime,op:&str,args:&Value)->Result<(),String>{
  if matches!(op,"labels.save"|"labels.folder"){return Err("Somente o proprietário configura os rótulos".into())}
  if ["settings","settings.get","update.check","update.install","profile.delete","secret.save","oauth.start","oauth.finish","obs.save","obs.password","livepix.save_credentials","livepix.enable","livepix.disable","livepix.set_active_goal","livepix.remove_goal","livepix.add_goal","livepix.design_save","livepix.overlay_info","alerts.get","alerts.test","chat.get","spotify.test","audio.test","audio.stop","audio.preview","audio.ack","tts.voices","tts.test"].contains(&op){return Err("Somente o proprietário pode realizar esta operação".into())}
  let id=args["profileId"].as_str().or(args["profile"]["id"].as_str()).or(args["flow"]["profileId"].as_str()).ok_or("Selecione um perfil autorizado")?;
- let p=rt.db.profile(id)?;if !p.editors.contains(&actor){return Err("Você não tem permissão para editar este perfil".into())}
+ let p=rt.db.profile(id)?;if p.third_party&&actor!="owner"{return Err("Este perfil é de canal de terceiros e só o proprietário pode usá-lo".into())}if !p.editors.contains(&actor){return Err("Você não tem permissão para editar este perfil".into())}
  if op=="profile.save"{
  let proposed:Profile=serde_json::from_value(args["profile"].clone()).map_err(|_|"Perfil inválido")?;
- if proposed.editors!=p.editors||proposed.client_id!=p.client_id||proposed.channel_id!=p.channel_id||proposed.bot_id!=p.bot_id||proposed.platform!=p.platform{return Err("Somente o proprietário altera contas e permissões".into())}
+ if proposed.editors!=p.editors||proposed.client_id!=p.client_id||proposed.channel_id!=p.channel_id||proposed.bot_id!=p.bot_id||proposed.platform!=p.platform||proposed.third_party!=p.third_party{return Err("Somente o proprietário altera contas e permissões".into())}
  }
  Ok(())
 }

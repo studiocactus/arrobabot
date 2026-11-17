@@ -220,7 +220,7 @@ mod tests {
     #[test]
     fn cache_roundtrip_reads_back_what_was_stored() {
         let db = crate::db::Db::open(std::path::Path::new(":memory:")).unwrap();
-        let p = crate::model::Profile{id:uuid::Uuid::new_v4().to_string(),name:"P".into(),platform:"twitch".into(),channel:"canal".into(),channel_id:"123".into(),bot_id:"456".into(),client_id:"client".into(),blocklist:vec![],topics:vec![],editors:vec![],ai:crate::model::AiConfig::default(),modules:serde_json::json!({})};
+        let p = crate::model::Profile{id:uuid::Uuid::new_v4().to_string(),name:"P".into(),platform:"twitch".into(),channel:"canal".into(),channel_id:"123".into(),bot_id:"456".into(),client_id:"client".into(),blocklist:vec![],topics:vec![],editors:vec![],third_party:false,ai:crate::model::AiConfig::default(),modules:serde_json::json!({})};
         db.save_profile(&p).unwrap();
         assert_eq!(list(&db, &p.id), "", "sem busca, sem emote no prompt");
         assert!(ids(&db, &p.id).is_empty(), "sem busca, sem id para a explosão");

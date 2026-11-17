@@ -84,10 +84,14 @@ impl Runtime {
  Ok(())
  }
  pub async fn connect(self:&Arc<Self>,id:&str)->Result<(),String>{
- let p=self.db.profile(id)?;
+ let mut p=self.db.profile(id)?;
  self.disconnect(id);
  if p.platform=="kick"{return Err("A recepção de eventos Kick exige um webhook público. Configure uma ponte que encaminhe eventos para a API local; o envio de mensagens já está disponível após OAuth.".into())}
- let _=oauth::token(&self.http,&p,"bot").await?;
+ let bot_token=oauth::token(&self.http,&p,"bot").await?;
+ if p.platform=="twitch"&&(p.third_party||p.channel_id.is_empty()){
+  let resolved=platforms::resolve_channel(&self.http,&p,&bot_token).await?;
+  if resolved!=p.channel_id{p.channel_id=resolved;self.db.save_profile(&p)?;}
+ }
  crate::labels::session_reset(&self.db,&p);
  self.status(id,"connecting");
  let rt=self.clone();let key=id.to_string();
