@@ -1,5 +1,11 @@
 # Registro de validação
 
+## Atualização 0.20.28
+
+Correção do salvamento de credenciais no Windows. O OAuth concluía, mas o `keyring` usava persistência `ENTERPRISE` e podia ser recusado pelo Credential Manager. A versão mantém o cofre normal como primeira opção e, no Windows, tenta o mesmo Credential Manager com persistência `LOCAL_MACHINE`; a mensagem final passa a mostrar o código do Windows sem expor segredo.
+
+Executado em Linux: `npm run check`, 188 testes Vitest, `npm run build`, 9 testes de scripts, `npm run update:check` e 472 testes Rust (0 falhas, 3 ignorados). O código Windows do fallback e o teste de gravação/leitura/exclusão no Credential Manager são compilados e executados pela CI Windows no push, junto com o instalador assinado. Não houve homologação com contas reais nem execução em uma máquina Windows local.
+
 ## Atualização 0.20.27
 
 QA de ponta a ponta do código com correções de portabilidade, política de segurança e reconexão. O build Rust passou a compilar fora do Windows (o TTS continua Windows-only, agora com mensagem explícita); a CSP libera a API local de áudio e os CDNs de emotes/Spotify usados pela prévia; alterar nome/ID do canal desconecta a sessão antiga; e o teste da LivePix não depende mais do cofre real.
