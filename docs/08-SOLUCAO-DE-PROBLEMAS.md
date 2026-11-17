@@ -31,7 +31,7 @@ Não precisa apagar o perfil para testar uma configuração. Excluir pode destru
 | Tempo de autorização terminou | Inicie uma nova autorização e conclua em até três minutos |
 | A plataforma recusou a autorização | Confira cliente, segredo, retorno e habilitação da conta de teste |
 | Autorização expirou | Reautorize a conta correspondente |
-| Não foi possível salvar no cofre do sistema | Feche o BotLive e confira se a conta do Windows tem o Credential Manager disponível. Na 0.20.28 o app tenta o cofre normal e, se o Windows recusar a gravação, grava no mesmo Credential Manager com persistência local; a mensagem passa a mostrar o código do Windows quando os dois caminhos falham. Se persistir, execute o app e o instalador como administrador e abra o Histórico |
+| Não foi possível salvar no cofre do sistema | Se a mensagem trouxer **Windows error 8**, o Credential Manager do Windows está cheio. Na 0.20.29 o BotLive tenta o cofre normal, o mesmo Credential Manager com persistência local e, por fim, um arquivo criptografado com DPAPI na pasta de dados; a autorização funciona mesmo com o cofre cheio. Limpar entradas antigas em **Painel de Controle → Gerenciador de Credenciais → Credenciais do Windows** continua recomendado. Se os três caminhos falharem, a mensagem mostra os códigos; execute o app e o instalador como administrador e abra o Histórico |
 | Reconectando repetidamente | Consulte o erro; confira internet, IDs, autorização e permissões |
 | Teste envia, mas !oi não recebe resposta | Conecte a recepção e teste com uma conta diferente da conta do bot |
 | YouTube sem chat ativo | Confira vídeo da live atual, chat habilitado e IDs; reconecte |

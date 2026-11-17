@@ -47,6 +47,7 @@ pub struct Runtime {
 impl Runtime {
  pub fn new(base:PathBuf)->Result<Arc<Self>,String>{
  std::fs::create_dir_all(&base).map_err(|e|e.to_string())?;
+ crate::secrets::init(&base);
  let db=Arc::new(Db::open(&base.join("botlive.sqlite"))?);
  let runs=crate::runs::Runs::open(db.clone())?;
  let (tx,rx)=mpsc::channel(512);let (broadcast,_)=broadcast::channel(512);

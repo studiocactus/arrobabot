@@ -1,4 +1,22 @@
+use std::path::Path;
+
 const SERVICE: &str = "studio.cactus.botlive";
+
+#[cfg(windows)]
+static DPAPI_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Prepara o fallback criptografado no Windows. Chamado pela inicialização do
+/// aplicativo; nas demais plataformas é inofensivo.
+pub fn init(base: &Path) {
+    #[cfg(windows)]
+    {
+        let _ = DPAPI_DIR.set(base.join("secrets"));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = base;
+    }
+}
 
 fn user(profile: &str, key: &str) -> String {
     format!("{profile}:{key}")
@@ -16,6 +34,10 @@ pub fn get(profile: &str, key: &str) -> Result<String, String> {
     }
     #[cfg(windows)]
     if let Ok(value) = winlocal::get(&user) {
+        return Ok(value);
+    }
+    #[cfg(windows)]
+    if let Ok(value) = dpapi::get(&user) {
         return Ok(value);
     }
     Err("Credencial não configurada. Conecte sua conta ou salve a chave nas configurações.".into())
@@ -36,17 +58,31 @@ pub fn set(profile: &str, key: &str, value: &str) -> Result<(), String> {
     let primary_error = primary.err().map(|e| e.to_string()).unwrap_or_default();
     #[cfg(windows)]
     {
-        let fallback = if value.is_empty() {
+        // O Credential Manager pode estar cheio (erro 8). Nesse caso, o cofre
+        // de arquivo criptografado com DPAPI mantém a autorização funcional.
+        let local = if value.is_empty() {
             winlocal::delete(&user)
         } else {
             winlocal::set(&user, value)
         };
-        if fallback.is_ok() {
+        let local_error = local.err().unwrap_or_default();
+        if !value.is_empty() && local_error.is_empty() {
             return Ok(());
         }
-        let fallback_error = fallback.err().unwrap_or_default();
+        let file = if value.is_empty() {
+            dpapi::delete(&user)
+        } else {
+            dpapi::set(&user, value)
+        };
+        let file_error = file.err().unwrap_or_default();
+        if file_error.is_empty() {
+            return Ok(());
+        }
+        if value.is_empty() && local_error.is_empty() {
+            return Ok(());
+        }
         return Err(format!(
-            "Não foi possível salvar no cofre do sistema ({primary_error}; {fallback_error})"
+            "Não foi possível salvar no cofre do sistema ({primary_error}; {local_error}; {file_error})"
         ));
     }
     #[cfg(not(windows))]
@@ -173,8 +209,123 @@ mod winlocal {
     }
 }
 
+#[cfg(windows)]
+mod dpapi {
+    use super::DPAPI_DIR;
+    use sha2::{Digest, Sha256};
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::ptr;
+    use windows_sys::Win32::Foundation::{GetLastError, LocalFree};
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN,
+    };
+
+    fn file_at(dir: &Path, user: &str) -> PathBuf {
+        let mut hash = Sha256::new();
+        hash.update(user.as_bytes());
+        dir.join(format!("{:x}.bin", hash.finalize()))
+    }
+
+    fn dir() -> Result<&'static Path, String> {
+        DPAPI_DIR
+            .get()
+            .map(|path| path.as_path())
+            .ok_or_else(|| "Pasta do cofre local não inicializada".into())
+    }
+
+    fn blob(bytes: &mut [u8]) -> CRYPT_INTEGER_BLOB {
+        CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_mut_ptr() }
+    }
+
+    pub(super) fn set(user: &str, value: &str) -> Result<(), String> {
+        set_at(dir()?, user, value)
+    }
+
+    pub(super) fn get(user: &str) -> Result<String, String> {
+        get_at(dir()?, user)
+    }
+
+    pub(super) fn delete(user: &str) -> Result<(), String> {
+        delete_at(dir()?, user)
+    }
+
+    pub(super) fn set_at(dir: &Path, user: &str, value: &str) -> Result<(), String> {
+        fs::create_dir_all(dir).map_err(|_| "Não foi possível criar a pasta do cofre local")?;
+        let mut input = value.as_bytes().to_vec();
+        let mut input_blob = blob(&mut input);
+        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: ptr::null_mut() };
+        let ok = unsafe {
+            CryptProtectData(
+                &input_blob,
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        };
+        if ok == 0 {
+            input.fill(0);
+            return Err(format!("Windows error {}", unsafe { GetLastError() }));
+        }
+        let encrypted =
+            unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }.to_vec();
+        unsafe { LocalFree(output.pbData as *mut _) };
+        input.fill(0);
+        let destination = file_at(dir, user);
+        let temp = destination.with_extension("tmp");
+        fs::write(&temp, encrypted).map_err(|_| "Não foi possível gravar o cofre local")?;
+        fs::rename(&temp, &destination).map_err(|_| "Não foi possível concluir o cofre local")?;
+        Ok(())
+    }
+
+    pub(super) fn get_at(dir: &Path, user: &str) -> Result<String, String> {
+        let mut input = fs::read(file_at(dir, user)).map_err(|_| "Credencial local não encontrada")?;
+        let mut input_blob = blob(&mut input);
+        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: ptr::null_mut() };
+        let ok = unsafe {
+            CryptUnprotectData(
+                &input_blob,
+                ptr::null_mut(),
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        };
+        if ok == 0 {
+            return Err(format!("Windows error {}", unsafe { GetLastError() }));
+        }
+        let plain =
+            unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }.to_vec();
+        unsafe { LocalFree(output.pbData as *mut _) };
+        String::from_utf8(plain).map_err(|_| "Credencial local inválida".into())
+    }
+
+    pub(super) fn delete_at(dir: &Path, user: &str) -> Result<(), String> {
+        match fs::remove_file(file_at(dir, user)) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err("Não foi possível apagar a credencial local".into()),
+        }
+    }
+}
+
 #[cfg(all(test, windows))]
 mod tests {
+    #[test]
+    fn dpapi_file_store_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let user = "profile:qa_secret";
+        super::dpapi::set_at(dir.path(), user, "segredo de teste").unwrap();
+        assert_eq!(super::dpapi::get_at(dir.path(), user).unwrap(), "segredo de teste");
+        super::dpapi::delete_at(dir.path(), user).unwrap();
+        assert!(super::dpapi::get_at(dir.path(), user).is_err());
+    }
+
     #[test]
     fn windows_local_store_roundtrip() {
         let profile = uuid::Uuid::new_v4().to_string();

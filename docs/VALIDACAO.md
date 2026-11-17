@@ -1,5 +1,11 @@
 # Registro de validação
 
+## Atualização 0.20.29
+
+`Windows error 8` no Credential Manager é `ERROR_NOT_ENOUGH_MEMORY` e, na prática, cofre cheio. A versão adiciona um terceiro caminho de gravação: arquivo criptografado com DPAPI na pasta de dados, vinculado ao usuário do Windows, usado quando o cofre normal e o Credential Manager com persistência local falham.
+
+Executado em Linux: `npm run check`, 188 testes Vitest, `npm run build`, 9 testes de scripts, `npm run update:check` e 472 testes Rust (0 falhas, 3 ignorados). O código DPAPI e o teste de gravação/leitura/exclusão são compilados e executados pela CI Windows no push, que também gera o instalador assinado. Não houve homologação com contas reais nem execução em Windows local.
+
 ## Atualização 0.20.28
 
 Correção do salvamento de credenciais no Windows. O OAuth concluía, mas o `keyring` usava persistência `ENTERPRISE` e podia ser recusado pelo Credential Manager. A versão mantém o cofre normal como primeira opção e, no Windows, tenta o mesmo Credential Manager com persistência `LOCAL_MACHINE`; a mensagem final passa a mostrar o código do Windows sem expor segredo.
