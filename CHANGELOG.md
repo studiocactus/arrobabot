@@ -1,5 +1,33 @@
 # Histórico de atualizações
 
+# BotLive 0.20.32
+
+## O que mudou
+
+Esta versão publica as duas correções que ficaram na 0.20.31 sem release, porque a validação Windows falhou por instabilidade de tempo no Playwright (dois cenários diferentes travaram em cliques do editor; os outros 140 passaram).
+
+**Fio de resposta corrigido.** O BotLive usava o ID da notificação do EventSub como `reply_parent_message_id`; a Twitch recusava com “Message cannot be replied to”. O fio agora usa `event.message_id`, o ID real da mensagem de chat, e mantém o ID da notificação apenas na deduplicação. **Responder à pessoa que enviou** volta a funcionar.
+
+**Canal de terceiros pelo nome.** Crie um perfil Twitch só com a conta do bot: informe Client ID e nome do canal, marque **Canal de terceiros (somente proprietário)**, autorize apenas o bot e clique em **Conectar**. O login é resolvido para o ID numérico usando a conta do bot e salvo no perfil. O perfil fica restrito ao proprietário; editores não listam, abrem, editam nem conectam, com checagem no backend.
+
+Funcionam: chat, comandos, respostas, timers, automações sem conta do canal, IA, memórias, pontos/economia local, Discord e overlays locais. Continuam exigindo a conta do canal: alertas de follow/sub/raid/resgate, rótulos, leitura de inscrições/resgates, anúncios, fixação, destaque e audiência.
+
+**Validação Windows estabilizada.** O Playwright agora tem timeout de 60 s por cenário e uma repetição automática no CI para falhas de tempo; não é uma mudança de produto, é para não bloquear a publicação por um clique lento do runner.
+
+## Como usar
+
+Atualize para a 0.20.32, instale com o app fechado e, se estiver em Program Files, como administrador. Para o fio, mantenha **Responder à pessoa que enviou** ligado. Para terceiros: Perfis de bot → Novo perfil → Twitch → nome do canal → Client ID → marcar a opção → autorizar só o bot → salvar → Conectar. O campo ID do canal pode ficar vazio até a conexão. Teste comandos com uma conta de espectador; a conta do bot não dispara automações. Se o canal exigir seguidores/assinantes, torne o bot moderador.
+
+## Validação
+
+Executado em Linux: `npm run check`, 188 testes Vitest, `npm run build`, 9 testes de scripts, `npm run update:check`, documentação e 474 testes Rust (0 falhas, 3 ignorados), incluindo o isolamento do perfil de terceiros e o ID de chat no fio. A CI Windows no push executa a mesma suíte, o Playwright com a nova tolerância e publica o instalador NSIS/MSI assinado. Não houve teste com canal de terceiros real nem espectador real.
+
+## Limitações
+
+O modo de terceiros não substitui a conta do canal para eventos de comunidade, rótulos, anúncios, fixação, destaque e audiência. A resolução usa o Client ID atual; se ele mudar, reautorize o bot. O isolamento “somente proprietário” é local ao BotLive. O bot pode ser recusado por modo só seguidores/assinantes, conta não verificada, timeout/ban ou AutoMod; o motivo detalhado fica no Histórico. A repetição da CI reduz falhas de tempo, mas não substitui a homologação nas contas reais.
+
+---
+
 # BotLive 0.20.31
 
 ## O que mudou

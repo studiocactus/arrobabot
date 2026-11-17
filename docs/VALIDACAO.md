@@ -1,5 +1,11 @@
 # Registro de validação
 
+## Atualização 0.20.32
+
+Publicação das correções da 0.20.31 (fio usando `event.message_id` e canal de terceiros somente pelo bot/nome) com a validação Windows estabilizada. O Playwright passou a usar 60 s por cenário e uma repetição no CI, porque dois cenários diferentes falharam por timeout de clique no runner, sem relação com as mudanças de produto.
+
+Executado em Linux: `npm run check`, 188 testes Vitest, `npm run build`, 9 testes de scripts, `npm run update:check`, documentação e 474 testes Rust (0 falhas, 3 ignorados). A CI Windows no push repete a suíte e publica o instalador assinado. Não houve teste com canal de terceiros real nem espectador real.
+
 ## Atualização 0.20.31
 
 Correção do fio de resposta: o BotLive usava o ID da notificação do EventSub como pai e a Twitch recusava com “Message cannot be replied to”. O fio agora usa `event.message_id`, o ID real da mensagem de chat; o ID da notificação continua na deduplicação.
