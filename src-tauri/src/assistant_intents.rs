@@ -184,7 +184,7 @@ mod tests {
         let a = Assistant::default();
         let p = profile();
         let e = event(&p);
-        let id = a.begin(&p, &e, "arroba", || {}).unwrap();
+        let id = a.begin(&p, &e, "arroba").unwrap();
         assert!(a.finish(&p, &e, "arroba", id, Some(Talk::Title("Minha live".into()))));
         let mut other = e.clone();
         other.user_id = "2".into();
@@ -207,7 +207,7 @@ mod tests {
             let a = Assistant::default();
             let p = profile();
             let e = event(&p);
-            let id = a.begin(&p, &e, "arroba", || {}).unwrap();
+            let id = a.begin(&p, &e, "arroba").unwrap();
             a.finish(
                 &p,
                 &e,
@@ -243,7 +243,7 @@ mod tests {
             let a = Assistant::default();
             let p = profile();
             let e = event(&p);
-            let id = a.begin(&p, &e, "arroba", || {}).unwrap();
+            let id = a.begin(&p, &e, "arroba").unwrap();
             if clear {
                 a.clear(&p.id)
             } else {
@@ -260,12 +260,43 @@ mod tests {
         let e = event(&p);
         let mut other = e.clone();
         other.user_id = "2".into();
-        let id = a.begin(&p, &e, "arroba", || {}).unwrap();
-        assert!(a.begin(&p, &other, "arroba", || {}).is_none());
+        let id = a.begin(&p, &e, "arroba").unwrap();
+        assert!(a.begin(&p, &other, "arroba").is_none());
         a.finish(&p, &e, "arroba", id, Some(Talk::Title("Minha live".into())));
-        assert!(a.begin(&p, &e, "arroba", || {}).is_none());
+        assert!(a.begin(&p, &e, "arroba").is_none());
         assert!(a.cancel(&p, &e));
-        assert!(a.begin(&p, &e, "arroba", || {}).is_some());
+        assert!(a.begin(&p, &e, "arroba").is_some());
+    }
+    #[test]
+    fn native_confirmation_is_cleared_only_for_a_valid_action_proposal() {
+        let a = Assistant::default();
+        let p = profile();
+        let e = event(&p);
+        let clears = std::cell::Cell::new(0);
+        let id = a.begin(&p, &e, "arroba").unwrap();
+        assert!(a.finish_with(&p, &e, "arroba", id, None, || clears.set(clears.get() + 1)));
+        assert_eq!(clears.get(), 0);
+        let id = a.begin(&p, &e, "arroba").unwrap();
+        a.cancel(&p, &e);
+        assert!(!a.finish_with(
+            &p,
+            &e,
+            "arroba",
+            id,
+            Some(Talk::Title("Live".into())),
+            || clears.set(clears.get() + 1)
+        ));
+        assert_eq!(clears.get(), 0);
+        let id = a.begin(&p, &e, "arroba").unwrap();
+        assert!(a.finish_with(
+            &p,
+            &e,
+            "arroba",
+            id,
+            Some(Talk::Title("Live".into())),
+            || clears.set(clears.get() + 1)
+        ));
+        assert_eq!(clears.get(), 1);
     }
     #[tokio::test]
     async fn disabled_and_unauthorized_requests_do_not_call_the_model() {
@@ -291,69 +322,84 @@ mod tests {
     #[tokio::test]
     async fn mock_model_returns_only_a_proposal_without_executing_an_action() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            let (mut socket, _) = listener.accept().await.unwrap();
-            let mut data = Vec::new();
-            let mut buf = [0u8; 4096];
-            loop {
-                let n = socket.read(&mut buf).await.unwrap();
-                if n == 0 {
-                    break;
-                }
-                data.extend_from_slice(&buf[..n]);
-                if let Some(pos) = data.windows(4).position(|w| w == b"\r\n\r\n") {
-                    let header = String::from_utf8_lossy(&data[..pos]);
-                    let len = header
-                        .lines()
-                        .find_map(|l| {
-                            l.to_lowercase()
-                                .strip_prefix("content-length:")
-                                .and_then(|v| v.trim().parse::<usize>().ok())
-                        })
-                        .unwrap_or(0);
-                    if data.len() >= pos + 4 + len {
+        for propose in [true, false] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut data = Vec::new();
+                let mut buf = [0u8; 4096];
+                loop {
+                    let n = socket.read(&mut buf).await.unwrap();
+                    if n == 0 {
                         break;
                     }
+                    data.extend_from_slice(&buf[..n]);
+                    if let Some(pos) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let header = String::from_utf8_lossy(&data[..pos]);
+                        let len = header
+                            .lines()
+                            .find_map(|l| {
+                                l.to_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .and_then(|v| v.trim().parse::<usize>().ok())
+                            })
+                            .unwrap_or(0);
+                        if data.len() >= pos + 4 + len {
+                            break;
+                        }
+                    }
                 }
+                let pos = data.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+                let request: serde_json::Value = serde_json::from_slice(&data[pos + 4..]).unwrap();
+                let content = if propose {
+                    r#"{"action":"category","value":"Just Chatting"}"#
+                } else {
+                    r#"{"action":"none"}"#
+                };
+                let body = json!({"message":{"content":content}}).to_string();
+                socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).as_bytes()).await.unwrap();
+                request
+            });
+            let dir = tempfile::tempdir().unwrap();
+            let rt = Runtime::new(dir.path().into()).unwrap();
+            let mut p = profile();
+            p.ai.endpoint = format!("http://{addr}");
+            p.ai.model = "test".into();
+            p.ai.personality = "PRIVATE_PERSONALITY".into();
+            rt.db.save_profile(&p).unwrap();
+            rt.db
+                .set_module(
+                    &p.id,
+                    "voice",
+                    &json!({"naturalAi":true,"spokenReplies":false,"activation":"arroba"}),
+                )
+                .unwrap();
+            let mut e = event(&p);
+            if !propose {
+                e.message = "arroba, como foi a partida".into();
             }
-            let pos = data.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
-            let request: serde_json::Value = serde_json::from_slice(&data[pos + 4..]).unwrap();
-            let body=json!({"message":{"content":"{\"action\":\"category\",\"value\":\"Just Chatting\"}"}}).to_string();
-            socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).as_bytes()).await.unwrap();
-            request
-        });
-        let dir = tempfile::tempdir().unwrap();
-        let rt = Runtime::new(dir.path().into()).unwrap();
-        let mut p = profile();
-        p.ai.endpoint = format!("http://{addr}");
-        p.ai.model = "test".into();
-        p.ai.personality = "PRIVATE_PERSONALITY".into();
-        rt.db.save_profile(&p).unwrap();
-        rt.db
-            .set_module(
-                &p.id,
-                "voice",
-                &json!({"naturalAi":true,"spokenReplies":false,"activation":"arroba"}),
-            )
-            .unwrap();
-        let e = event(&p);
-        assert!(handle(&rt, &p, &e, Origin::Chat, "arroba").await);
-        let sent = server.await.unwrap();
-        assert!(!sent.to_string().contains("PRIVATE_PERSONALITY"));
-        assert!(sent["messages"][1]["content"]
-            .as_str()
-            .unwrap()
-            .contains("agora quero ficar só conversando"));
-        assert_eq!(
-            rt.dashboard.requests.lock().unwrap()[&p.id]["state"],
-            "proposed"
-        );
-        assert!(matches!(
-            rt.intents.assistant.take(&p, &e, "arroba", true),
-            Some(Ok(Talk::Category(_)))
-        ));
+            assert_eq!(handle(&rt, &p, &e, Origin::Chat, "arroba").await, propose);
+            let sent = server.await.unwrap();
+            assert!(!sent.to_string().contains("PRIVATE_PERSONALITY"));
+            assert!(sent["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .contains(crate::natural::addressed(&e.message, "arroba").unwrap()));
+            if propose {
+                assert_eq!(
+                    rt.dashboard.requests.lock().unwrap()[&p.id]["state"],
+                    "proposed"
+                );
+                assert!(matches!(
+                    rt.intents.assistant.take(&p, &e, "arroba", true),
+                    Some(Ok(Talk::Category(_)))
+                ));
+            } else {
+                assert!(!rt.dashboard.requests.lock().unwrap().contains_key(&p.id));
+                assert!(rt.intents.assistant.take(&p, &e, "arroba", true).is_none());
+            }
+        }
     }
 }
 fn eligible(body: &str) -> bool {
@@ -417,13 +463,7 @@ impl Assistant {
         }
         changed
     }
-    fn begin(
-        &self,
-        p: &Profile,
-        e: &Event,
-        activation: &str,
-        clear_ban: impl FnOnce(),
-    ) -> Option<u64> {
+    fn begin(&self, p: &Profile, e: &Event, activation: &str) -> Option<u64> {
         let mut s = self.0.lock().unwrap();
         s.pending.retain(|_, v| v.at.elapsed() < TTL);
         if s.active.contains_key(&p.id) || s.pending.contains_key(&actor(p, e)) {
@@ -440,9 +480,9 @@ impl Assistant {
                 cancelled: false,
             },
         );
-        clear_ban();
         Some(id)
     }
+    #[cfg(test)]
     fn finish(
         &self,
         p: &Profile,
@@ -450,6 +490,17 @@ impl Assistant {
         activation: &str,
         id: u64,
         talk: Option<Talk>,
+    ) -> bool {
+        self.finish_with(p, e, activation, id, talk, || {})
+    }
+    fn finish_with(
+        &self,
+        p: &Profile,
+        e: &Event,
+        activation: &str,
+        id: u64,
+        talk: Option<Talk>,
+        clear_ban: impl FnOnce(),
     ) -> bool {
         let mut s = self.0.lock().unwrap();
         if !s.active.get(&p.id).is_some_and(|t| t.id == id) {
@@ -460,6 +511,7 @@ impl Assistant {
             return false;
         }
         if let Some(talk) = talk {
+            clear_ban();
             s.pending.insert(
                 t.actor,
                 Pending {
@@ -543,11 +595,7 @@ pub async fn handle(
     else {
         return false;
     };
-    let Some(id) = rt
-        .intents
-        .assistant
-        .begin(p, e, activation, || rt.intents.clear_ban(p, e))
-    else {
+    let Some(id) = rt.intents.assistant.begin(p, e, activation) else {
         crate::intents::feedback(rt,p,e,"Há um pedido em análise ou aguardando confirmação. Confirme o seu pedido, cancele ou aguarde.","incomplete").await;
         return true;
     };
@@ -575,11 +623,20 @@ pub async fn handle(
     if !rt
         .intents
         .assistant
-        .finish(&fresh, e, &fresh_activation, id, value.clone())
+        .finish_with(&fresh, e, &fresh_activation, id, value.clone(), || {
+            rt.intents.clear_ban(p, e)
+        })
     {
         return true;
     }
-    let (text,state)=match result{Ok(Some(talk))=>(summary(&talk),"proposed"),Ok(None)=>("Não identifiquei um pedido de título, categoria ou resposta. Reformule com o valor desejado ou use os comandos diretos.".into(),"incomplete"),Err(err)=>(format!("Não consegui entender o pedido com IA: {err} Nada foi executado."),"failed")};
+    let (text, state) = match result {
+        Ok(Some(talk)) => (summary(&talk), "proposed"),
+        Ok(None) => return false,
+        Err(err) => (
+            format!("Não consegui entender o pedido com IA: {err} Nada foi executado."),
+            "failed",
+        ),
+    };
     crate::intents::feedback(rt, p, e, &text, state).await;
     true
 }
