@@ -95,6 +95,7 @@ const HINT_TITLE:&str="Qual será o novo título? Responda com a palavra de ativ
 #[derive(Default)]
 pub struct Dialogue(std::collections::HashMap<String,(u64,bool)>);
 impl Dialogue {
+ pub fn waiting(&mut self,key:&str,now:u64)->bool{self.0.retain(|_,(until,_)|*until>now);self.0.contains_key(key)}
  pub fn interpret(&mut self,key:String,message:&str,activation:&str,now:u64)->Talk {
   self.0.retain(|_,(until,_)|*until>now);
   let parsed=parse(message,activation);

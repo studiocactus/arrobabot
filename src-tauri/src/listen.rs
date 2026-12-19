@@ -51,6 +51,7 @@ fn local(endpoint:&str)->Result<url::Url,String>{
 pub fn valid_config(v:&Value)->bool{
  if !v.is_object(){return false}
  if !v["spokenReplies"].is_null()&&!v["spokenReplies"].is_boolean(){return false}
+ if !v["naturalAi"].is_null()&&!v["naturalAi"].is_boolean(){return false}
  for key in ["listenEndpoint","language","activation"]{if !v[key].is_null()&&!v[key].is_string(){return false}}
  if let Some(endpoint)=v["listenEndpoint"].as_str(){if !endpoint.is_empty()&&local(endpoint).is_err(){return false}}
  if let Some(language)=v["language"].as_str(){if !LANGUAGES.contains(&language){return false}}

@@ -30,9 +30,15 @@ pub struct Intents {
  pending: Mutex<HashMap<String, (u64, String, String)>>,
  dialogue: Mutex<crate::natural::Dialogue>,
  pub replies: crate::directed_replies::Replies,
+ pub assistant:crate::assistant_intents::Assistant,
 }
 
 impl Intents {
+ pub fn clear_ban(&self,p:&Profile,e:&Event){let prefix=format!("{}:{}:",p.id,e.user_id);self.pending.lock().unwrap().retain(|k,_|!k.starts_with(&prefix));}
+ pub fn conversation_pending(&self,p:&Profile,e:&Event,origin:Origin,activation:&str)->bool{
+  let key=serde_json::to_string(&(p.id.as_str(),e.user_id.as_str(),format!("{origin:?}"),activation)).unwrap();
+  self.dialogue.lock().unwrap().waiting(&key,now())||self.replies.waiting(p,e,activation)
+ }
  pub fn interpret(&self,p:&Profile,e:&Event,origin:Origin,activation:&str)->Talk {
   if !origin_ok(origin,e){return Talk::Ignore}
   let parsed=crate::natural::parse(&e.message,activation);
@@ -62,7 +68,7 @@ fn human(secs: u64) -> String {
 /// A origem precisa bater com o caminho real do evento: fala só vem do
 /// microfone do streamer, texto só do chat com papel de moderador. Nada de
 /// simulação, teste rápido ou texto vindo de outro lugar disfarçado de ordem.
-fn origin_ok(origin: Origin, e: &Event) -> bool {
+pub(crate) fn origin_ok(origin: Origin, e: &Event) -> bool {
  match origin {
   Origin::Voice => e.kind == "voice" && !e.simulated && !e.rehearsal && e.user_id == "local-streamer" && e.role == "broadcaster",
   Origin::Chat => {
@@ -109,6 +115,11 @@ async fn respond(rt: &Runtime, p: &Profile, e: &Event, text: &str) -> serde_json
   }
  }
  serde_json::json!({"chat":chat,"voice":voice,"audioId":audio_id})
+}
+pub async fn feedback(rt:&Runtime,p:&Profile,e:&Event,text:&str,state:&str){
+ let at=now();rt.log(&p.id,KIND,text,if state=="failed"{"error"}else{"info"});
+ let delivery=respond(rt,p,e,text).await;
+ rt.dashboard.requests.lock().unwrap().insert(p.id.clone(),serde_json::json!({"at":at,"state":state,"text":text,"delivery":delivery}));
 }
 
 async fn execute(rt: &Arc<Runtime>, p: &Profile, e: &Event, talk: Talk) -> Result<Option<String>, String> {
@@ -180,6 +191,7 @@ async fn execute(rt: &Arc<Runtime>, p: &Profile, e: &Event, talk: Talk) -> Resul
    }
   },
   Talk::Cancel => {
+   let ai_cancelled=rt.intents.assistant.cancel(p,e);
    let reply_cancelled=rt.intents.replies.cancel(p,e,&crate::listen::Config::read(&rt.db,&p.id).activation);
    let n = {
     let mut pend = rt.intents.pending.lock().unwrap();
@@ -188,7 +200,7 @@ async fn execute(rt: &Arc<Runtime>, p: &Profile, e: &Event, talk: Talk) -> Resul
     pend.retain(|k, v| !(k.starts_with(&prefix) && v.0 > now()));
     before - pend.len()
    };
-   let n=n+usize::from(reply_cancelled);
+   let n=n+usize::from(reply_cancelled)+usize::from(ai_cancelled);
    Some(if n > 0 { format!("{n} pedido(s) cancelado(s): nada será executado.") } else { "Nada pendente para cancelar.".into() })
   },
   Talk::VoiceNormal => Some(voice_normal(rt, p).await?),

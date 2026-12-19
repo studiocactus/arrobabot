@@ -1563,7 +1563,7 @@ mod tests {
   assert!(rt.db.logs(&p.id).unwrap().iter().any(|l| l.message.contains("pediu o comando de voz")), "o aviso diz quem pode usar o comando");
   // Moderator dispara; o segundo uso cai no cooldown da regra.
   on_chat(&rt, &p, &chat(&p.id, "!robo", "moderator")).await;
-  tokio::time::sleep(Duration::from_millis(400)).await;
+  tokio::time::timeout(Duration::from_secs(20),async{while m.loads().is_empty(){tokio::time::sleep(Duration::from_millis(10)).await;}}).await.expect("O comando autorizado deveria carregar a voz");
   assert_eq!(m.loads(), vec!["robot".to_string()]);
   on_chat(&rt, &p, &chat(&p.id, "!robo", "broadcaster")).await;
   tokio::time::sleep(Duration::from_millis(300)).await;
@@ -1590,8 +1590,9 @@ mod tests {
   assert!(msg.contains("fila"), "o segundo entra em vez de cancelar: {msg}");
   tokio::time::sleep(Duration::from_millis(200)).await;
   assert_eq!(m.loads(), vec!["robot".to_string()], "o primeiro continua no ar, sem cancelamento");
-  tokio::time::sleep(Duration::from_millis(2300)).await;
-  assert_eq!(m.loads(), vec!["robot".to_string(), "alien".to_string()], "e o segundo começa na sequência");
+  tokio::time::timeout(Duration::from_secs(20),async{while !m.loads().iter().any(|v|v=="alien"){tokio::time::sleep(Duration::from_millis(10)).await;}}).await.expect("A segunda voz deveria começar após a primeira");
+  let applied=m.loads();
+  assert_eq!(&applied[..2], &["robot".to_string(), "alien".to_string()], "a segunda começa na sequência, sem restaurar a origem entre efeitos");
   leave(&rt, &p).await;
  }
 

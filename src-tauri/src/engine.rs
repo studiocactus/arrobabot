@@ -106,7 +106,7 @@ impl Runtime {
  });
  self.connections.lock().unwrap().insert(key,task);Ok(())
  }
- pub fn disconnect(&self,id:&str){if let Some(h)=self.connections.lock().unwrap().remove(id){h.abort();}self.intents.replies.clear(id);self.status(id,"offline");self.dashboard.subscriptions.lock().unwrap().remove(id);}
+ pub fn disconnect(&self,id:&str){if let Some(h)=self.connections.lock().unwrap().remove(id){h.abort();}self.intents.replies.clear(id);self.intents.assistant.clear(id);self.status(id,"offline");self.dashboard.subscriptions.lock().unwrap().remove(id);}
  pub async fn send(&self,p:&Profile,e:&Event,text:&str)->Result<(),String>{self.send_with(p,e,text,None).await}
  pub async fn send_with(&self,p:&Profile,e:&Event,text:&str,f:Option<&Flow>)->Result<(),String>{
   // O mesmo endereço sai uma vez só: a IA imita as respostas anteriores do bot
@@ -239,21 +239,13 @@ pub async fn process(rt:Arc<Runtime>,e:Event){
  // Quem executa é a despachante única, que confere a autorização da origem.
  if e.kind=="chat"&&!e.simulated&&!p.bot_id.is_empty()&&e.user_id!=p.bot_id&&crate::model::permitted("moderator",&e.role){
   let cfg=crate::listen::Config::read(&rt.db,&p.id);
-  let talk=rt.intents.interpret(&p,&e,crate::intents::Origin::Chat,&cfg.activation);
-  match crate::intents::dispatch(&rt,&p,&e,crate::intents::Origin::Chat,talk).await{
-   Ok(handled)=>{if handled{rt.log(&p.id,"module","Comando natural foi tratado antes das automações.","info");return}}
-   Err(err)=>{rt.log(&p.id,"intents",&err,"error");return}
-  }
+  if crate::assistant_intents::handle(&rt,&p,&e,crate::intents::Origin::Chat,&cfg.activation).await{return}
  }
  // Fala do microfone vira comando na mesma despachante, com a origem de voz.
  // Uma fala que é comando administrativo não dispara também os fluxos de voz.
  if e.kind=="voice"&&!e.simulated&&p.modules["voice"]==true{
   let cfg=crate::listen::Config::read(&rt.db,&p.id);
-  let talk=rt.intents.interpret(&p,&e,crate::intents::Origin::Voice,&cfg.activation);
-  match crate::intents::dispatch(&rt,&p,&e,crate::intents::Origin::Voice,talk).await{
-   Ok(handled)=>{if handled{rt.log(&p.id,"module","Comando natural foi tratado antes das automações.","info");return}}
-   Err(err)=>{rt.log(&p.id,"voice",&err,"error");return}
-  }
+  if crate::assistant_intents::handle(&rt,&p,&e,crate::intents::Origin::Voice,&cfg.activation).await{return}
  }
  if e.kind=="voice"&&p.modules["voice"]!=true{rt.log(&p.id,"voice","Controle por voz desativado","info");return}
  // Evento de teste fica visível no histórico com status `ensaio`: o painel de

@@ -40,6 +40,7 @@ mod voice_fx;
 mod voicemod;
 mod voice_redemptions;
 mod intents;
+mod assistant_intents;
 mod directed_replies;
 mod runs;
 mod action_library;
