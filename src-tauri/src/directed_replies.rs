@@ -497,17 +497,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let rt = Runtime::new(dir.path().into()).unwrap();
         let mut p = profile();
+        p.id = uuid::Uuid::new_v4().to_string();
         rt.db.save_profile(&p).unwrap();
-        let e = event("e", "Streamer", "owner", "request");
+        let mut e = event("e", "Streamer", "owner", "request");
+        e.profile_id = p.id.clone();
         p.platform = "kick".into();
         assert!(execute(&rt, &p, &e, request("Ana"))
             .await
             .unwrap_err()
             .contains("Twitch"));
         p.platform = "twitch".into();
-        rt.intents
-            .replies
-            .observe(&p, &event("a", "Ana", "ana123", "qual teclado?"));
+        let mut message = event("a", "Ana", "ana123", "qual teclado?");
+        message.profile_id = p.id.clone();
+        rt.intents.replies.observe(&p, &message);
         let mut r = request("Ana");
         r.exact = false;
         assert!(execute(&rt, &p, &e, r)

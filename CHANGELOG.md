@@ -1,5 +1,37 @@
 # Histórico de atualizações
 
+# BotLive 0.20.35
+
+# BotLive 0.20.35
+
+# BotLive 0.20.34
+
+## O que mudou
+
+Esta versão publica os recursos da v0.20.34, que não recebeu release porque a CI encontrou um perfil de teste com ID inválido. A montagem do teste agora usa UUID e mantém os IDs dos eventos coerentes com o perfil. O hook exige uma nova versão para o commit de correção.
+
+O assistente agora responde a uma pessoa do chat da Twitch por solicitação do streamer ou moderador, usando texto exato ditado ou IA com o conhecimento cadastrado. O destino é uma mensagem real, identificada pelo ID de chat da Twitch. Em caso de mais de uma pessoa ou mensagem, pede login ou trecho único em vez de escolher sozinho.
+
+A observação mantém até 100 mensagens por perfil por cinco minutos, sem gravar um histórico novo em disco. Ignora mensagens de teste e da conta do bot; remoção/limpeza do chat, expiração, troca de canal e desconexão invalidam destinos. O envio verifica novamente o destino após aguardar o limite de mensagens. Confirmação administrativa continua por chat e voz, sem repetir a resposta se a confirmação falhar.
+
+O painel de voz mostra exemplos com a ativação escolhida; o manual explica os caminhos e limites. A regra de concluir cada entrega com publicação verificável no atualizador foi registrada em AGENTS.md.
+
+## Como usar
+
+Com o canal autorizado e conectado, peça que alguém envie uma mensagem no chat. Diga ou escreva: Arroba, diga para @ana que uso um AT2020. Para IA: Arroba, responda @ana sobre minhas configurações. Esse segundo caminho exige provedor e conhecimento cadastrados e ativados em Inteligência artificial, e pode consumir créditos do provedor.
+
+Use o nome de ativação configurado no lugar de Arroba. No chat, o solicitante precisa ser streamer ou moderador. Por voz, use microfone físico e transcrição local. Se houver dúvida, responda em até 60 segundos chamando o assistente e informando o @login ou um trecho único da mensagem. Arroba, cancele encerra a escolha. Veja os exemplos em Comandos por voz e o capítulo Comandos e automações do manual.
+
+## Validação
+
+Executados localmente: npm run check, 188 testes Vitest, 9 testes de scripts, build de produção e geração do manual, aprovados. O compilador Rust analisou o parser com --emit metadata; o novo módulo foi analisado por rustfmt. Foram adicionados 11 testes Rust de parsing, autorização, seleção, ambiguidades, IDs reais, deduplicação, exclusões, remoção, expiração, cancelamento e isolamento. A execução completa Rust depende da CI Windows, pois falta link.exe neste ambiente local. 14 testes Playwright aprovados localmente, incluindo o painel de voz/Voicemod e os exemplos em 1100 e 1680 pixels. A primeira execução Windows da v0.20.34 teve 493 testes Rust aprovados e uma falha de montagem do teste novo (perfil com ID inválido). Nenhuma publicação foi feita com essa falha. A nova execução valida a correção; os resultados finais ficam no workflow desta versão.
+
+## Limitações
+
+Exclusivo da Twitch nesta etapa. Observa somente mensagens recebidas enquanto conectado, com limites de 100 mensagens e cinco minutos; esclarecimentos expiram em 60 segundos e não sobrevivem ao reinício. Não procura mensagens anteriores nem decide silenciosamente entre várias. A IA depende do provedor, do conhecimento cadastrado e do modelo; não comprova fatos por conta própria. Texto exato dispensa IA. Não houve envio real a espectadores, homologação de microfone, consumo real de API de IA ou teste acústico no OBS nesta entrega. A confirmação de reprodução no aplicativo não comprova áudio ouvido pelo público. Pedidos com linguagem fora dos padrões documentados ainda podem não ser reconhecidos.
+
+---
+
 # BotLive 0.20.34
 
 # BotLive 0.20.34

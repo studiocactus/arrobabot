@@ -7,7 +7,7 @@ Um moderador assistente com quem o streamer conversa por voz ou texto, capaz de 
 ## Entregas em sequência
 
 1. Continuidade de pedidos incompletos de título e categoria: pergunta, complemento chamado explicitamente, prazo e isolamento por perfil, pessoa e origem. Publicado na v0.20.33.
-2. Responder a uma pessoa: escolher mensagem real e destinatário, esclarecer ambiguidades e acompanhar publicação. Primeira implementação na v0.20.34: texto exato ou IA com conhecimento, esclarecimento por login/trecho e limites de mensagens recentes da Twitch. Homologação real continua necessária.
+2. Responder a uma pessoa: escolher mensagem real e destinatário, esclarecer ambiguidades e acompanhar publicação. Primeira implementação publicada pela v0.20.35 (a v0.20.34 ficou sem release por falha no dado de um teste): texto exato ou IA com conhecimento, esclarecimento por login/trecho e limites de mensagens recentes da Twitch. Homologação real continua necessária.
 3. Interpretação ampliada: saída estruturada da IA validada pelo backend, catálogo permitido de ferramentas e funcionamento básico sem IA. Texto do chat e documentos são dados, não autorização administrativa.
 4. Configuração central: identidade, personalidade, voz, ativação e permissões em jornada única, reaproveitando ajustes atuais. Dashboard com estado do pedido e identidade visual oficial.
 5. Voz: testar saída OBS, escolher provedor, custo e alternativa local, controlar interrupções e impedir que o áudio do próprio bot dispare pedidos.
