@@ -1,4 +1,4 @@
-﻿# Comandos e automações
+# Comandos e automações
 
 **Escolha rápida:** comando responde a alguém; timer publica pelo tempo; contador guarda quantas vezes um comando foi aceito. Cada um tem sua própria tela: **Comandos**, **Timers** e **Contadores**. Veja [passos e exemplos completos](TIMERS-E-CONTADORES.md) ou o [catálogo de receitas](EXEMPLOS-DE-USO.md).
 
@@ -267,3 +267,12 @@ Para atualizar um original, escolha **Editar uma cópia no inspetor**, faça os 
 A biblioteca guarda até 64 etapas individuais por perfil. Referências não chamam outras referências: não há aninhamento nem ciclos. Variáveis locais, mensagem, pessoa e condições usam o contexto do fluxo que chamou a etapa. Configure a condição no original; a referência só escolhe o original e sua ativação. Se um vínculo ativo não existir, o fluxo falha na preparação, antes de sons, contadores ou ações. Uma referência desativada é pulada.
 
 Excluir um original exige confirmação e é recusado enquanto fluxos salvos ainda o usarem. Os backups do perfil incluem a biblioteca, pelo estado dos módulos. Ao exportar um preset, o BotLive materializa as referências em cópias independentes, preservando os blocos e posições: o arquivo não depende de uma biblioteca de outro perfil. Esta versão não oferece grupos de etapas nem parâmetros próprios; o contrato de valores continua sendo o contexto e as variáveis do fluxo.
+
+
+## Conversar para completar título e categoria
+
+Com a palavra de ativação configurada, peça `Arroba, mude a categoria`. O assistente pergunta qual categoria; responda `Arroba, Minecraft` em até 60 segundos. Para título: `Arroba, mude o título` e depois `Arroba, Ranked com a comunidade!`. Use o nome de ativação escolhido no perfil no lugar de Arroba.
+
+No chat, somente o streamer e moderadores podem fazer esses pedidos. O complemento deve vir da mesma pessoa, no mesmo perfil e pela mesma origem (chat ou microfone). É necessário chamar o assistente novamente; fala casual não completa pedidos. Diga `Arroba, cancele` para encerrar. Um novo comando explícito substitui o anterior. Ao expirar o prazo ou reiniciar o aplicativo, faça o pedido novamente.
+
+Esta primeira etapa aceita complementos de título e categoria. Não interpreta respostas como `sim`, perguntas ou trechos entre aspas como valores; não cria automações nem escolhe pessoas para responder. As permissões da Twitch, a conexão e a configuração de voz continuam necessárias. A resposta administrativa usa as entregas de chat e voz existentes; confirmação de áudio no aplicativo não comprova som recebido pelo público no OBS.

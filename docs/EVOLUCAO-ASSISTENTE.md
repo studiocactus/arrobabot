@@ -1,0 +1,25 @@
+# Evolução do assistente do BotLive
+
+## Direção aprovada
+
+Um moderador assistente com quem o streamer conversa por voz ou texto, capaz de responder ao chat e administrar a live com ferramentas existentes. Interface intuitiva, recursos visíveis, identidade oficial e nenhuma configuração duplicada.
+
+## Entregas em sequência
+
+1. Continuidade de pedidos incompletos de título e categoria: pergunta, complemento chamado explicitamente, prazo e isolamento por perfil, pessoa e origem. Implementação inicial desta etapa.
+2. Responder a uma pessoa: escolher mensagem real e destinatário, esclarecer ambiguidades e acompanhar publicação. Reutilizar resposta em fio e IA existente.
+3. Interpretação ampliada: saída estruturada da IA validada pelo backend, catálogo permitido de ferramentas e funcionamento básico sem IA. Texto do chat e documentos são dados, não autorização administrativa.
+4. Configuração central: identidade, personalidade, voz, ativação e permissões em jornada única, reaproveitando ajustes atuais. Dashboard com estado do pedido e identidade visual oficial.
+5. Voz: testar saída OBS, escolher provedor, custo e alternativa local, controlar interrupções e impedir que o áudio do próprio bot dispare pedidos.
+6. Automação conversacional: chamar receitas existentes; criar rascunhos editáveis antes de ativar novas regras. Evoluir OBS e participação contextual configurável.
+
+Cada etapa exige regressão, manual atualizado e versão própria quando houver commit. Este roteiro não declara as etapas futuras implementadas.
+
+## Critérios de aceite
+
+- Separar pedido entendido, ação executada, mensagem publicada e áudio reproduzido.
+- Falha na confirmação não deve repetir a ação; ambiguidades exigem esclarecimento.
+- Espectadores e textos citados não adquirem permissão administrativa.
+- Preservar confirmação de banimento, isolamento de perfis, resgates e restauração do Voicemod.
+- Testar desconexões, duplicações, expiração e concorrência; homologar Twitch e OBS reais separadamente dos testes simulados.
+- Alterações visuais exigem capturas em 1100 px e janela larga conforme AGENTS.md.

@@ -28,9 +28,15 @@ pub enum Origin {
 #[derive(Default)]
 pub struct Intents {
  pending: Mutex<HashMap<String, (u64, String, String)>>,
+ dialogue: Mutex<crate::natural::Dialogue>,
 }
 
 impl Intents {
+ pub fn interpret(&self,p:&Profile,e:&Event,origin:Origin,activation:&str)->Talk {
+  if !origin_ok(origin,e){return Talk::Ignore}
+  let key=serde_json::to_string(&(p.id.as_str(),e.user_id.as_str(),format!("{origin:?}"),activation)).unwrap();
+  self.dialogue.lock().unwrap().interpret(key,&e.message,activation,now())
+ }
  pub fn pending(&self,profile:&str)->serde_json::Value {
   let prefix=format!("{profile}:");let map=self.pending.lock().unwrap();let expires=map.iter().filter(|(key,(at,_,_))|key.starts_with(&prefix)&&*at>now()).map(|(_,v)|v.0).min();
   serde_json::json!({"expiresAt":expires})
@@ -267,6 +273,38 @@ mod tests {
   let mut redeem = voice("arroba, ban @alvo");
   redeem.kind = "redemption".into();
   assert!(!origin_ok(Origin::Voice, &redeem), "texto de resgate não é ordem");
+ }
+
+ #[test]
+ fn dialogue_authorizes_before_recording_or_consuming_a_request() {
+  let intents=Intents::default();
+  let p=profile("p");
+  let mut request=chat("viewer","arroba, mude a categoria");
+  assert_eq!(intents.interpret(&p,&request,Origin::Chat,"arroba"),Talk::Ignore);
+  request.role="moderator".into();request.message="arroba, Minecraft".into();
+  assert_eq!(intents.interpret(&p,&request,Origin::Chat,"arroba"),Talk::Ignore);
+  request.message="arroba, mude a categoria".into();
+  assert!(matches!(intents.interpret(&p,&request,Origin::Chat,"arroba"),Talk::Incomplete(_)));
+  request.role="viewer".into();request.message="arroba, Minecraft".into();
+  assert_eq!(intents.interpret(&p,&request,Origin::Chat,"arroba"),Talk::Ignore);
+  request.role="moderator".into();
+  assert_eq!(intents.interpret(&p,&request,Origin::Chat,"arroba"),Talk::Category(vec!["Minecraft".into()]));
+ }
+
+ #[test]
+ fn dialogue_does_not_cross_profiles_actors_origins_or_test_events() {
+  let intents=Intents::default();let p=profile("p");
+  let mut e=chat("moderator","arroba, mude o título");
+  intents.interpret(&p,&e,Origin::Chat,"arroba");
+  e.message="arroba, Minha live".into();
+  assert_eq!(intents.interpret(&profile("other"),&e,Origin::Chat,"arroba"),Talk::Ignore);
+  let mut other=e.clone();other.user_id="another".into();
+  assert_eq!(intents.interpret(&p,&other,Origin::Chat,"arroba"),Talk::Ignore);
+  assert_eq!(intents.interpret(&p,&voice("arroba, Minha live"),Origin::Voice,"arroba"),Talk::Ignore);
+  other=e.clone();other.data=json!({"botliveTest":true});
+  assert_eq!(intents.interpret(&p,&other,Origin::Chat,"arroba"),Talk::Ignore);
+  assert_eq!(intents.interpret(&p,&e,Origin::Chat,"server"),Talk::Ignore);
+  assert_eq!(intents.interpret(&p,&e,Origin::Chat,"arroba"),Talk::Title("Minha live".into()));
  }
 
  #[test]

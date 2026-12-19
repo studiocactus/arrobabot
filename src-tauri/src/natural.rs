@@ -55,8 +55,45 @@ const QUESTIONS:&[&str]=&["que","qual","quais","quem","onde","quando","como","ai
 /// Palavras de ligação que sobram nas bordas da categoria.
 const EDGE_START:&[&str]=&["o","a","os","as","um","uma","do","da","de","dos","das","e","jogo","jogos","categoria"];
 const EDGE_END:&[&str]=&["por","favor","agora","ai","de","do","da"];
-const HINT_CATEGORY:&str="Para trocar a categoria, escreva o nome: mude a categoria para Minecraft. Dá para usar \"X ou Y\" e o bot tenta na ordem.";
-const HINT_TITLE:&str="Para trocar o título, escreva o novo texto: mude o título para Ao vivo com a comunidade.";
+const HINT_CATEGORY:&str="Qual categoria você quer? Responda com a palavra de ativação e o nome em até 60 segundos. Exemplo: arroba, Minecraft.";
+const HINT_TITLE:&str="Qual será o novo título? Responda com a palavra de ativação e o texto em até 60 segundos. Exemplo: arroba, Ao vivo com a comunidade.";
+
+/// Only explicit, addressed replies can complete a pending request. State is
+/// scoped by profile, actor, input origin and activation setting by the caller.
+#[derive(Default)]
+pub struct Dialogue(std::collections::HashMap<String,(u64,bool)>);
+impl Dialogue {
+ pub fn interpret(&mut self,key:String,message:&str,activation:&str,now:u64)->Talk {
+  self.0.retain(|_,(until,_)|*until>now);
+  let parsed=parse(message,activation);
+  match &parsed {
+   Talk::Incomplete(hint) if *hint==HINT_CATEGORY||*hint==HINT_TITLE=>{
+    self.0.insert(key,(now.saturating_add(60),*hint==HINT_TITLE));
+    return parsed;
+   },
+   Talk::Ignore=>{},
+   _=>{self.0.remove(&key);return parsed;},
+  }
+  let Some(&(_,title))=self.0.get(&key) else{return parsed};
+  let message=message.trim();
+  let prefix=activation.split(',').map(str::trim).filter(|s|!s.is_empty()).find(|s|{
+   let n=s.chars().count();
+   let head:String=message.chars().take(n).collect();
+   folded(&head)==folded(s)&&message.chars().nth(n).is_none_or(|c|!is_word(c))
+  });
+  let Some(prefix)=prefix else{return Talk::Ignore};
+  let value:String=message.chars().skip(prefix.chars().count()).collect();
+  let value=value.trim_start_matches(|c:char|c.is_whitespace()||matches!(c,','|':'|'!'|'.')).trim();
+  let chars:Vec<char>=folded(value).chars().collect();
+  let tokens:Vec<String>=words(&chars).iter().map(|&span|at(&chars,span)).collect();
+  // A question, quoted phrase, negative, new command or bare confirmation is
+  // never interpreted as a title/category. Ask explicitly again instead.
+  if value.is_empty()||value.chars().count()>140||value.contains(['?','"','\'','“','”'])||tokens.iter().any(|w|
+   has(NEGATIONS,w)||has(ASK_FIRST,w)||has(VERBS,w)||has(BAN,w)||has(UNBAN,w)||has(TIMEOUT,w)||has(CANCEL,w)||has(CONFIRM,w)||w=="sim"||w=="ok") {return Talk::Ignore}
+  self.0.remove(&key);
+  if title{Talk::Title(value.to_owned())}else{Talk::Category(split_ou(value))}
+ }
+}
 /// Minúsculas e sem acento, um caractere por caractere: os índices valem no
 /// texto original, então o valor sai da mensagem como foi escrita.
 fn fold_char(c:char)->char{
@@ -278,6 +315,42 @@ pub fn parse(message:&str,activation:&str)->Talk{
 }
 #[cfg(test)] mod tests {
  use super::*;
+ #[test] fn dialogue_completes_only_an_addressed_reply_once(){
+  let mut d=Dialogue::default();
+  assert_eq!(d.interpret("p:actor:voice".into(),"arroba, mude a categoria","arroba",100),Talk::Incomplete(HINT_CATEGORY));
+  assert_eq!(d.interpret("p:actor:voice".into(),"Minecraft","arroba",101),Talk::Ignore);
+  assert_eq!(d.interpret("p:actor:voice".into(),"arroba, Minecraft","arroba",102),Talk::Category(vec!["Minecraft".into()]));
+  assert_eq!(d.interpret("p:actor:voice".into(),"arroba, Minecraft","arroba",103),Talk::Ignore);
+ }
+ #[test] fn dialogue_expires_and_isolates_actor_profile_and_origin(){
+  let mut d=Dialogue::default();
+  d.interpret("p:a:voice".into(),"arroba, mude o título","arroba",100);
+  for key in ["p:b:voice","q:a:voice","p:a:chat"]{
+   assert_eq!(d.interpret(key.into(),"arroba, Testando a live","arroba",101),Talk::Ignore);
+  }
+  assert_eq!(d.interpret("p:a:voice".into(),"arroba, Testando a live","arroba",160),Talk::Ignore);
+ }
+ #[test] fn dialogue_title_preserves_text_and_accepts_custom_activation(){
+  let mut d=Dialogue::default();
+  d.interpret("p".into(),"server, mude o título","server,arroba",100);
+  assert_eq!(d.interpret("p".into(),"server, Ranked com vocês!","server,arroba",101),Talk::Title("Ranked com vocês!".into()));
+ }
+ #[test] fn dialogue_rejects_questions_quotes_negation_and_bare_confirmation(){
+  let mut d=Dialogue::default();
+  d.interpret("p".into(),"arroba, mude a categoria","arroba",100);
+  for text in ["arroba, sim","arroba, ok","arroba, não Minecraft","arroba, qual jogo?","arroba, 'Minecraft'","arrobaMinecraft"]{
+   assert_eq!(d.interpret("p".into(),text,"arroba",101),Talk::Ignore,"{text}");
+  }
+  assert_eq!(d.interpret("p".into(),"arroba, Just Chatting","arroba",102),Talk::Category(vec!["Just Chatting".into()]));
+ }
+ #[test] fn dialogue_cancel_or_new_command_discards_old_request(){
+  for next in ["arroba, cancele","arroba, mude o título para Nova live"]{
+   let mut d=Dialogue::default();
+   d.interpret("p".into(),"arroba, mude a categoria","arroba",100);
+   d.interpret("p".into(),next,"arroba",101);
+   assert_eq!(d.interpret("p".into(),"arroba, Minecraft","arroba",102),Talk::Ignore);
+  }
+ }
  #[test] fn pedido_de_categoria_pra_mim_ainda_precisa_do_jogo(){
   assert_eq!(parse("arroba, altera a categoria do jogo pra mim","arroba"),Talk::Incomplete(HINT_CATEGORY));
   assert_eq!(parse("arroba, altera a categoria pra mim por favor","arroba"),Talk::Incomplete(HINT_CATEGORY));

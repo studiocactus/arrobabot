@@ -19,9 +19,17 @@ As fontes secundárias são alternativas, usadas na ordem indicada se estiverem 
 
 ## Cores
 
-A paleta deve seguir a imagem de referência indicada pelo responsável pelo projeto. A imagem não ficou disponível na mensagem que registrou estas diretrizes; os tons e códigos de cor permanecem pendentes de recebimento.
+Paleta oficial extraída da imagem `cores.png`, enviada pelo responsável pelo projeto em 3 de novembro de 2026 (1670 × 439 pixels). Os códigos foram lidos diretamente em áreas internas uniformes da imagem, evitando bordas e legendas.
 
-Não atribuir códigos aproximados nem considerar a paleta atual do aplicativo como confirmação dessa referência.
+| Cor | HEX | RGB |
+| --- | --- | --- |
+| Verde lima | `#CCFF00` | 204, 255, 0 |
+| Grafite | `#1D252C` | 29, 37, 44 |
+| Bege acinzentado | `#CBC2B9` | 203, 194, 185 |
+| Oliva escuro | `#4E4933` | 78, 73, 51 |
+| Cinza claro | `#C1C6C7` | 193, 198, 199 |
+
+Os nomes são descritivos; a referência exata são os códigos HEX. Este registro não define quais combinações devem ser usadas em fundos, textos, botões ou estados. A aplicação nas telas deve preservar legibilidade e validar o contraste de cada combinação.
 
 ## Aplicação
 

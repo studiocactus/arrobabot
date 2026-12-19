@@ -237,7 +237,7 @@ pub async fn process(rt:Arc<Runtime>,e:Event){
  // Quem executa é a despachante única, que confere a autorização da origem.
  if e.kind=="chat"&&!e.simulated&&!p.bot_id.is_empty()&&e.user_id!=p.bot_id&&crate::model::permitted("moderator",&e.role){
   let cfg=crate::listen::Config::read(&rt.db,&p.id);
-  let talk=crate::natural::parse(&e.message,&cfg.activation);
+  let talk=rt.intents.interpret(&p,&e,crate::intents::Origin::Chat,&cfg.activation);
   match crate::intents::dispatch(&rt,&p,&e,crate::intents::Origin::Chat,talk).await{
    Ok(handled)=>{if handled{rt.log(&p.id,"module","Comando natural foi tratado antes das automações.","info");return}}
    Err(err)=>{rt.log(&p.id,"intents",&err,"error");return}
@@ -247,7 +247,7 @@ pub async fn process(rt:Arc<Runtime>,e:Event){
  // Uma fala que é comando administrativo não dispara também os fluxos de voz.
  if e.kind=="voice"&&!e.simulated&&p.modules["voice"]==true{
   let cfg=crate::listen::Config::read(&rt.db,&p.id);
-  let talk=crate::natural::parse(&e.message,&cfg.activation);
+  let talk=rt.intents.interpret(&p,&e,crate::intents::Origin::Voice,&cfg.activation);
   match crate::intents::dispatch(&rt,&p,&e,crate::intents::Origin::Voice,talk).await{
    Ok(handled)=>{if handled{rt.log(&p.id,"module","Comando natural foi tratado antes das automações.","info");return}}
    Err(err)=>{rt.log(&p.id,"voice",&err,"error");return}
