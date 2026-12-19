@@ -6,6 +6,7 @@
 /// Exige a palavra de ativação do Controle por voz, igual à fala.
 #[derive(Debug,Clone,PartialEq)]
 pub enum Talk{
+ Reply(ReplyRequest),
  /// Não parece comando: segue o processamento normal do chat.
  Ignore,
  /// Intenção clara sem o valor: responde a dica de uso.
@@ -27,6 +28,37 @@ pub enum Talk{
  Cancel,
  /// "Volte minha voz ao normal": devolve a voz no Voicemod ou na voz interna.
  VoiceNormal,
+}
+#[derive(Debug,Clone,PartialEq)]
+pub struct ReplyRequest {pub target:String,pub text:String,pub exact:bool,pub selector:Option<String>}
+
+/// Activation must start the request and end at a word boundary.
+pub fn addressed<'a>(message:&'a str,activation:&str)->Option<&'a str>{
+ let message=message.trim();
+ for name in activation.split(',').map(str::trim).filter(|s|!s.is_empty()){
+  let n=name.chars().count();let head:String=message.chars().take(n).collect();
+  if folded(&head)==folded(name)&&message.chars().nth(n).is_none_or(|c|!is_word(c)){
+   let at=message.char_indices().nth(n).map(|(i,_)|i).unwrap_or(message.len());
+   return Some(message[at..].trim_start_matches(|c:char|c.is_whitespace()||matches!(c,','|':'|'!')));
+  }
+ }
+ None
+}
+fn reply_request(message:&str,activation:&str)->Option<Talk>{
+ let body=addressed(message,activation)?;
+ let (head,tail)=body.split_once(':').map(|(h,t)|(h,Some(t))).unwrap_or((body,None));
+ let mut words=head.split_whitespace();let verb=folded(words.next()?);
+ let exact=match verb.as_str(){"diga"=>true,"responda"|"responde"=>false,_=>return None};
+ let rest=words.collect::<Vec<_>>();
+ let start=rest.first().is_some_and(|w|matches!(folded(w).as_str(),"a"|"ao"|"para"|"pra")) as usize;
+ let Some(target)=rest.get(start) else{return Some(Talk::Incomplete("Diga a pessoa e o pedido: responda @pessoa: explique onde estão minhas configurações. Para texto exato: diga para @pessoa: seu texto."))};
+ let mut spoken=&rest[start+1..];
+ if spoken.first().is_some_and(|w|matches!(folded(w).as_str(),"que"|"sobre"|"dizendo")){spoken=&spoken[1..];}
+ let text=tail.map(str::trim).map(str::to_owned).unwrap_or_else(||spoken.join(" "));
+ if (tail.is_some()&&rest.len()!=start+1)||!login_ok(target.trim_start_matches('@'))||text.is_empty()||text.chars().count()>450{
+  return Some(Talk::Incomplete("Diga a pessoa e o texto (até 450 caracteres). Exemplo: responda @pessoa sobre minhas configurações. Para texto exato: diga para @pessoa que uso um AT2020."));
+ }
+ Some(Talk::Reply(ReplyRequest{target:target.trim_start_matches('@').to_owned(),text,exact,selector:None}))
 }
 /// Verbos de troca: sem nenhum deles a frase não é comando de categoria/título.
 const VERBS:&[&str]=&["troca","troque","trocar","trocando","muda","mude","mudar","mudando","altera","altere","alterar","alterando","coloca","coloque","colocar","bota","bote","botar","ponha","poe","define","defina","definir","seta","setar","mexe","mexer","ajusta","ajuste","ajustar","atualiza","atualize","atualizar","passa","passe","passar"];
@@ -269,6 +301,7 @@ fn moderation(tokens:&[String])->Option<Talk>{
 /// ativação, verbo, intenção, valor; o que não passa em uma etapa cai em
 /// Ignore e a mensagem segue o fluxo normal do chat.
 pub fn parse(message:&str,activation:&str)->Talk{
+ if let Some(reply)=reply_request(message,activation){return reply}
  // Sem palavra cadastrada não há comando natural no chat.
  let stops:Vec<String>=activation.split(',').map(str::trim).filter(|s|!s.is_empty()).map(|s|folded(s)).collect();
  if stops.is_empty(){return Talk::Ignore}
@@ -315,6 +348,15 @@ pub fn parse(message:&str,activation:&str)->Talk{
 }
 #[cfg(test)] mod tests {
  use super::*;
+ #[test] fn directed_reply_supports_spoken_and_typed_requests(){
+  for (input,exact,text) in [("arroba, diga para @Ana: Uso um AT2020!",true,"Uso um AT2020!"),("arroba, diga para Ana que uso um AT2020",true,"uso um AT2020"),("server responda à Ana onde estão minhas configurações",false,"onde estão minhas configurações"),("arroba responda Ana sobre o meu teclado",false,"o meu teclado")]{
+   assert_eq!(parse(input,"arroba,server"),Talk::Reply(ReplyRequest{target:"Ana".into(),text:text.into(),exact,selector:None}));
+  }
+ }
+ #[test] fn directed_reply_needs_explicit_activation_and_complete_arguments(){
+  for input in ["responda Ana: oi","arrobal responde Ana: oi","arroba não responda Ana: oi","arroba ele disse responda Ana: oi"]{assert_eq!(parse(input,"arroba"),Talk::Ignore,"{input}");}
+  for input in ["arroba responda","arroba responda Ana","arroba diga para Ana:","arroba responda Ana e Bia: oi"]{assert!(matches!(parse(input,"arroba"),Talk::Incomplete(_)),"{input}");}
+ }
  #[test] fn dialogue_completes_only_an_addressed_reply_once(){
   let mut d=Dialogue::default();
   assert_eq!(d.interpret("p:actor:voice".into(),"arroba, mude a categoria","arroba",100),Talk::Incomplete(HINT_CATEGORY));

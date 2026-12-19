@@ -19,5 +19,6 @@
 - Ao mexer em tela, valide no navegador (`npm run dev`) com janela estreita (~1100px) e larga; screenshot é parte da entrega quando o assunto é layout.
 - Toda tela com prévia + ajustes (Estúdio) segue o padrão `.lp-studio`: coluna da prévia à esquerda com `position: sticky` (a prévia acompanha a rolagem dos ajustes) e os controles em cards à direita; abaixo de 960px vira coluna única com a prévia em cima. Meta, Alertas e Chat no OBS já seguem o padrão — não crie variações, e cubra a tela nova com as capturas de 1100px e larga.
 - Um push em `main` inicia validação e publicação Windows assinada. Não reutilize uma versão já publicada nem reescreva uma release existente.
+- Toda entrega do aplicativo deve concluir a publicação para atualização pelo próprio BotLive. Antes de declarar disponível, confirme a CI, a release publicada e o manifesto público com a versão e assinaturas; um PR ou push isolado não conclui a entrega.
 - Preserve a chave de assinatura atual. Nunca imprima, copie para o código ou faça commit da chave privada e sua senha.
 - Antes do push, execute os testes pertinentes e `npm run update:check`. Registre falhas e limitações sem afirmar uma homologação que não ocorreu.

@@ -272,6 +272,7 @@ pub fn normalize_twitch(p:&Profile,v:&Value)->Option<Event>{
  // chave da deduplicação). Os dois viajam separados: cumprir resgate usa o do
  // payload, e responder no fio usa o da mensagem.
  let mut data=payload.clone();
+ if kind=="chat"&&data.is_object(){data["replyable_message_id"]=payload["message_id"].clone();}
  if from_bot{if data.is_object(){data["bot"]=true.into()}}
  // `event.message_id` é o ID da mensagem de chat (usado no fio); o
  // metadata.message_id identifica a notificação e fica como e.id.
@@ -368,6 +369,7 @@ pub async fn youtube(rt:Arc<Runtime>,p:Profile)->Result<(),String>{
  let e=normalize_twitch(&p,&v).unwrap();
  assert_eq!(e.id,"notification-id","deduplicação usa a notificação");
  assert_eq!(e.data["message_id"],"chat-id","o fio usa o ID da mensagem de chat");
+ assert_eq!(e.data["replyable_message_id"],"chat-id");
 }
 #[test] fn channel_update_tells_the_live_state_which_category_is_on() {
   let p=profile();
@@ -385,5 +387,6 @@ pub async fn youtube(rt:Arc<Runtime>,p:Profile)->Result<(),String>{
   assert_eq!(said.kind,"chat");
   assert_eq!(said.data["bot"],true,"marcada como bot para o overlay e para os filtros");
   assert_eq!(said.data["message_id"],"m3","sem event.message_id, usa o da notificação");
+  assert!(said.data["replyable_message_id"].is_null(),"sem ID real não pode ser destino de pedido direcionado");
  }
 }

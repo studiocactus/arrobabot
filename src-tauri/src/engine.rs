@@ -106,7 +106,7 @@ impl Runtime {
  });
  self.connections.lock().unwrap().insert(key,task);Ok(())
  }
- pub fn disconnect(&self,id:&str){if let Some(h)=self.connections.lock().unwrap().remove(id){h.abort();}self.status(id,"offline");self.dashboard.subscriptions.lock().unwrap().remove(id);}
+ pub fn disconnect(&self,id:&str){if let Some(h)=self.connections.lock().unwrap().remove(id){h.abort();}self.intents.replies.clear(id);self.status(id,"offline");self.dashboard.subscriptions.lock().unwrap().remove(id);}
  pub async fn send(&self,p:&Profile,e:&Event,text:&str)->Result<(),String>{self.send_with(p,e,text,None).await}
  pub async fn send_with(&self,p:&Profile,e:&Event,text:&str,f:Option<&Flow>)->Result<(),String>{
   // O mesmo endereço sai uma vez só: a IA imita as respostas anteriores do bot
@@ -123,6 +123,7 @@ impl Runtime {
  let interval=Duration::from_millis(1600);
  if last.elapsed()<interval{tokio::time::sleep(interval-last.elapsed()).await;}
  let fresh=self.db.profile(&p.id)?;
+ if e.data["directedReply"]==true{self.intents.replies.validate(&fresh,e)?;}
  if e.kind=="timer"&&e.data["timerId"].is_string()&&!e.simulated&&!crate::timers::event_active(self,e){return Err("Timer pausado ou perfil desconectado".into())}
  if blocked(text,&fresh){return Err("Mensagem bloqueada pelas restrições atuais do perfil".into())}
  // A reply always goes back to the channel the question came from.
@@ -166,6 +167,7 @@ pub async fn process(rt:Arc<Runtime>,e:Event){
  if e.kind=="heartRate"&&!e.simulated&&!crate::heart_rate::trusted(&rt,&e){return}
  let _pending=crate::timers::Pending(rt.clone(),if e.kind=="timer"&&!e.simulated{e.data["timerId"].as_str().map(str::to_owned)}else{None});
  let Ok(p)=rt.db.profile(&e.profile_id) else{return};
+ rt.intents.replies.observe(&p,&e);
  if e.kind=="heartRate"&&p.modules["heartRate"]!=true{return}
  // Deleções da Twitch (apagar mensagem, limpar chat) só mexem no overlay do
  // chat: removem o que já estava renderizado e seguem o fluxo do bot.

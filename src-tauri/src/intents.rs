@@ -29,11 +29,14 @@ pub enum Origin {
 pub struct Intents {
  pending: Mutex<HashMap<String, (u64, String, String)>>,
  dialogue: Mutex<crate::natural::Dialogue>,
+ pub replies: crate::directed_replies::Replies,
 }
 
 impl Intents {
  pub fn interpret(&self,p:&Profile,e:&Event,origin:Origin,activation:&str)->Talk {
   if !origin_ok(origin,e){return Talk::Ignore}
+  let parsed=crate::natural::parse(&e.message,activation);
+  if let Some(reply)=self.replies.interpret(p,e,activation,&parsed){return reply}
   let key=serde_json::to_string(&(p.id.as_str(),e.user_id.as_str(),format!("{origin:?}"),activation)).unwrap();
   self.dialogue.lock().unwrap().interpret(key,&e.message,activation,now())
  }
@@ -61,9 +64,9 @@ fn human(secs: u64) -> String {
 /// simulação, teste rápido ou texto vindo de outro lugar disfarçado de ordem.
 fn origin_ok(origin: Origin, e: &Event) -> bool {
  match origin {
-  Origin::Voice => e.kind == "voice" && !e.simulated && e.user_id == "local-streamer" && e.role == "broadcaster",
+  Origin::Voice => e.kind == "voice" && !e.simulated && !e.rehearsal && e.user_id == "local-streamer" && e.role == "broadcaster",
   Origin::Chat => {
-   e.kind == "chat" && !e.simulated && e.data["botliveTest"] != true
+   e.kind == "chat" && !e.simulated && !e.rehearsal && e.data["botliveTest"] != true
     && permitted("moderator", &e.role)
     && crate::discord::from_discord(e).is_none()
   },
@@ -80,8 +83,9 @@ pub async fn dispatch(rt: &Arc<Runtime>, p: &Profile, e: &Event, origin: Origin,
   rt.log(&p.id, KIND, "Comando administrativo recusado: a origem deste pedido não tem autorização.", "error");
   return Err("Este comando só sai do microfone do streamer ou do chat de quem modera.".into());
  }
- let action_state=match &talk{Talk::Incomplete(_)=>"incomplete",Talk::Ban{..}|Talk::Confirm=>"confirmation",_=>"completed"};
+ let mut action_state=match &talk{Talk::Incomplete(_)=>"incomplete",Talk::Ban{..}|Talk::Confirm=>"confirmation",_=>"completed"};
  let result = execute(rt, p, e, talk).await;
+ if rt.intents.replies.waiting(p,e,&crate::listen::Config::read(&rt.db,&p.id).activation){action_state="incomplete";}
  match result {
   Ok(Some(text)) => {let delivery=respond(rt, p, e, &text).await;rt.dashboard.requests.lock().unwrap().insert(p.id.clone(),serde_json::json!({"at":now(),"state":action_state,"text":text,"delivery":delivery}));},
   Ok(None) => {},
@@ -110,6 +114,7 @@ async fn respond(rt: &Runtime, p: &Profile, e: &Event, text: &str) -> serde_json
 async fn execute(rt: &Arc<Runtime>, p: &Profile, e: &Event, talk: Talk) -> Result<Option<String>, String> {
  let reply = match talk {
   Talk::Ignore => return Ok(None),
+  Talk::Reply(request) => Some(crate::directed_replies::execute(rt,p,e,request).await?),
   Talk::Incomplete(hint) => Some(hint.to_owned()),
   Talk::Title(title) => {
    let a = Action { kind: "twitch".into(), tw_op: "title".into(), ..Default::default() };
@@ -175,6 +180,7 @@ async fn execute(rt: &Arc<Runtime>, p: &Profile, e: &Event, talk: Talk) -> Resul
    }
   },
   Talk::Cancel => {
+   let reply_cancelled=rt.intents.replies.cancel(p,e,&crate::listen::Config::read(&rt.db,&p.id).activation);
    let n = {
     let mut pend = rt.intents.pending.lock().unwrap();
     let prefix = format!("{}:{}:", p.id, e.user_id);
@@ -182,6 +188,7 @@ async fn execute(rt: &Arc<Runtime>, p: &Profile, e: &Event, talk: Talk) -> Resul
     pend.retain(|k, v| !(k.starts_with(&prefix) && v.0 > now()));
     before - pend.len()
    };
+   let n=n+usize::from(reply_cancelled);
    Some(if n > 0 { format!("{n} pedido(s) cancelado(s): nada será executado.") } else { "Nada pendente para cancelar.".into() })
   },
   Talk::VoiceNormal => Some(voice_normal(rt, p).await?),
@@ -273,6 +280,19 @@ mod tests {
   let mut redeem = voice("arroba, ban @alvo");
   redeem.kind = "redemption".into();
   assert!(!origin_ok(Origin::Voice, &redeem), "texto de resgate não é ordem");
+ }
+
+ #[test]
+ fn directed_requests_require_a_real_authorized_origin() {
+  let intents=Intents::default();let p=profile("p");
+  let viewer=chat("viewer","arroba diga para @ana que oi");
+  assert_eq!(intents.interpret(&p,&viewer,Origin::Chat,"arroba"),Talk::Ignore);
+  let mut moderator=chat("moderator","arroba diga para @ana que oi");
+  assert!(matches!(intents.interpret(&p,&moderator,Origin::Chat,"arroba"),Talk::Reply(_)));
+  moderator.rehearsal=true;
+  assert_eq!(intents.interpret(&p,&moderator,Origin::Chat,"arroba"),Talk::Ignore);
+  let mut spoken=voice("arroba diga para @ana que oi");spoken.rehearsal=true;
+  assert_eq!(intents.interpret(&p,&spoken,Origin::Voice,"arroba"),Talk::Ignore);
  }
 
  #[test]

@@ -68,6 +68,7 @@ export default function VoiceCommands({profileId,notify}:{profileId:string;notif
  const threshold=Number(config.threshold??0.02);
  const matched=voice?.matched===true;
  const last=String(voice?.last||'');
+ const assistantName=String(config.activation||'').split(',').map(s=>s.trim()).find(Boolean)||'arroba';
 
  async function toggleListen(next:boolean){
   const value={...config,listen:next};
@@ -122,6 +123,13 @@ export default function VoiceCommands({profileId,notify}:{profileId:string;notif
   :voice?'Aguardando fala no microfone…':'Ouvindo o microfone…';
 
  return <>
+  <section aria-label="Responder a uma pessoa da Twitch">
+   <h4>Peça uma resposta para alguém do chat</h4>
+   <p className="help">Fale pelo microfone ou escreva como streamer/moderador. Não precisa criar uma automação.</p>
+   <p>Texto exato, sem IA: <code>{assistantName}, diga para @ana que uso um AT2020</code></p>
+   <p>Com IA e conhecimento cadastrado: <code>{assistantName}, responda @ana sobre minhas configurações</code></p>
+   <p className="help">A resposta vai no fio de uma mensagem real da Twitch. O assistente observa até 100 mensagens dos últimos 5 minutos. Se houver dúvida, ele pergunta: chame-o novamente e diga o @login ou um trecho único da mensagem em até 60 segundos. Para desistir, diga “{assistantName}, cancele”. Mensagens apagadas e testes não servem como destino. A IA exige provedor e conhecimento configurados em Inteligência artificial.</p>
+  </section>
   <p className="help">Caminho único: o RealtimeSTT local transcreve o microfone físico — antes de qualquer efeito — e a fala vira comando. Nenhum áudio sai desta máquina. No chat, streamer e moderadores também escrevem por extenso — “arroba, mude a categoria para Minecraft” — e o bot troca a categoria ou o título com as mesmas palavras, sem a escuta ligada.</p>
   <Field label="Servidor de transcrição (RealtimeSTT)" hint="Endereço local com o endpoint /transcribe-pcm16, rodando na mesma máquina.">
    <input value={String(config.listenEndpoint||'http://127.0.0.1:8010/transcribe-pcm16')} onChange={e=>setConfig({...config,listenEndpoint:e.target.value})}/>

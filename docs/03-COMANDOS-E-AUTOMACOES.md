@@ -276,3 +276,21 @@ Com a palavra de ativação configurada, peça `Arroba, mude a categoria`. O ass
 No chat, somente o streamer e moderadores podem fazer esses pedidos. O complemento deve vir da mesma pessoa, no mesmo perfil e pela mesma origem (chat ou microfone). É necessário chamar o assistente novamente; fala casual não completa pedidos. Diga `Arroba, cancele` para encerrar. Um novo comando explícito substitui o anterior. Ao expirar o prazo ou reiniciar o aplicativo, faça o pedido novamente.
 
 Esta primeira etapa aceita complementos de título e categoria. Não interpreta respostas como `sim`, perguntas ou trechos entre aspas como valores; não cria automações nem escolhe pessoas para responder. As permissões da Twitch, a conexão e a configuração de voz continuam necessárias. A resposta administrativa usa as entregas de chat e voz existentes; confirmação de áudio no aplicativo não comprova som recebido pelo público no OBS.
+
+
+## Pedir ao assistente uma resposta para alguém
+
+Na Twitch, streamer e moderadores podem escrever ou falar pedidos direcionados sem criar um fluxo:
+
+- **Texto exato, sem IA:** `Arroba, diga para @ana que uso um AT2020`. No chat também aceita `Arroba, diga para @ana: Uso um AT2020!`.
+- **Com IA:** `Arroba, responda @ana sobre minhas configurações` ou `Arroba, responda @ana: explique onde estão minhas configurações`. Requer provedor de IA e conhecimento cadastrado e ativado no perfil; pode consumir créditos do provedor. Se não houver conhecimento, o assistente orienta a cadastrar ou usar texto exato.
+
+Use a palavra de ativação do seu perfil no lugar de Arroba. O pedido deve começar por ela. Pelo microfone, é necessário o Controle por voz e a transcrição local; pelo chat, a escuta pode ficar desligada. O painel de voz mostra os exemplos com a palavra escolhida.
+
+O BotLive procura uma mensagem real dessa pessoa no canal atual, entre até 100 mensagens dos últimos cinco minutos observadas após a conexão. Não consulta conversas anteriores à conexão. Usa o ID da mensagem da Twitch, não o ID da notificação. A resposta é enviada no fio daquela mensagem; não é mensagem privada.
+
+Se encontrar mais de uma pessoa, pede o @login exato. Se encontrar mais de uma mensagem da mesma pessoa, pede um trecho único. Responda chamando o assistente novamente em até 60 segundos: `Arroba, @ana123` ou `Arroba, teclado`. O esclarecimento vale apenas para o mesmo perfil, pessoa que solicitou, canal e origem (chat/microfone). `Arroba, cancele` encerra a escolha. Um novo pedido explícito substitui o anterior.
+
+Mensagens apagadas, limpas, de testes ou da própria conta do bot não servem de destino. Desconectar limpa esse contexto. Se a mensagem expirar, o canal mudar ou houver falha de geração/envio, o erro aparece em Histórico e na confirmação administrativa. O bot não troca o fio por uma mensagem comum quando não encontra destino. Confirmação no chat e por voz usa a configuração existente; uma falha nessa confirmação não repete o envio direcionado.
+
+Esta etapa é exclusiva da Twitch. A IA usa a personalidade e o conhecimento do perfil; a qualidade factual depende do material cadastrado e do modelo. Não há interpretação livre de qualquer frase nem garantia de que a IA encontre uma informação ausente. Para controlar exatamente o conteúdo, use **diga para**.
