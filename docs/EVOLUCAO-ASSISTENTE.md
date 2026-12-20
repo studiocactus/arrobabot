@@ -23,3 +23,7 @@ Cada etapa exige regressão, manual atualizado e versão própria quando houver 
 - Preservar confirmação de banimento, isolamento de perfis, resgates e restauração do Voicemod.
 - Testar desconexões, duplicações, expiração e concorrência; homologar Twitch e OBS reais separadamente dos testes simulados.
 - Alterações visuais exigem capturas em 1100 px e janela larga conforme AGENTS.md.
+
+## Primeira etapa de ações encadeadas e rascunhos — v0.20.40
+
+Implementação de formatos locais para categoria + título com confirmação e resultados separados, além de criação pelo streamer de comandos de resposta fixa desativados para revisão no editor atual. Não exige IA e não amplia o catálogo de ferramentas do modelo. Cancelamento interrompe etapas não iniciadas; falha de resposta não repete ações. A criação verifica conflitos sem substituir dados existentes. Automações arbitrárias geradas por conversa, OBS conversacional e participação contextual continuam etapas futuras.

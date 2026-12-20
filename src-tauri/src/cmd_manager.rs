@@ -78,6 +78,146 @@ fn same_command(pattern: &str, name: &str) -> bool {
  pattern.split(',').map(str::trim).any(|alt| alt.eq_ignore_ascii_case(name))
 }
 
+pub(crate) fn draft_name(name: &str) -> Result<(), String> {
+    if !(2..=40).contains(&name.len())
+        || !name.starts_with('!')
+        || !name[1..]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+    {
+        return Err("Use um comando como !discord, com até 40 caracteres, sem espaços".into());
+    }
+    Ok(())
+}
+
+/// A revisão, os conflitos e a inserção compartilham o mesmo bloqueio do banco.
+/// O fluxo normal nasce desativado e não substitui nenhum comando existente.
+pub(crate) fn check_draft(db:&Db,profile_id:&str,name:&str,response:&str)->Result<(),String>{draft_flow(db,profile_id,name,response,false).map(|_|())}
+pub(crate) fn create_draft(db:&Db,profile_id:&str,name:&str,response:&str)->Result<Flow,String>{draft_flow(db,profile_id,name,response,true)}
+fn draft_flow(
+    db: &Db,
+    profile_id: &str,
+    name: &str,
+    response: &str,
+    persist:bool,
+) -> Result<Flow, String> {
+    use rusqlite::{params, OptionalExtension};
+    use serde_json::Value;
+    draft_name(name)?;
+    if response.trim().is_empty()
+        || response.chars().count() > 450
+        || response.contains(['\n', '\r'])
+    {
+        return Err("Informe uma resposta de 1 a 450 caracteres".into());
+    }
+    let mut flow = chat_flow(
+        profile_id,
+        uuid::Uuid::new_v4().to_string(),
+        name,
+        response.into(),
+    );
+    flow.name = format!("Rascunho · {name}");
+    flow.enabled = false;
+    flow.trigger.cooldown = 5;
+    flow.trigger.user_cooldown = 15;
+    crate::model::validate_flow(&flow)?;
+    let mut connection = db.0.lock().unwrap();
+    let c = connection.transaction().map_err(|e| e.to_string())?;
+    let raw: String = c
+        .query_row("SELECT data FROM profiles WHERE id=?", [profile_id], |r| {
+            r.get(0)
+        })
+        .map_err(|_| "Perfil não encontrado")?;
+    let profile: crate::model::Profile =
+        serde_json::from_str(&raw).map_err(|_| "Perfil inválido")?;
+    if profile.third_party || profile.platform != "twitch" {
+        return Err("Criação por conversa está disponível no próprio perfil Twitch".into());
+    }
+    if crate::model::blocked(response, &profile) {
+        return Err("O texto não passou nas restrições do perfil".into());
+    }
+    let native = ["!cmd", "!settitle", "!setgame"];
+    let module_commands = [
+        (
+            "points",
+            vec!["!pontos", "!ranking", "!transferir", "!loja", "!resgatar"],
+        ),
+        (
+            "songs",
+            vec!["!musica", "!minhamusica", "!removermusica", "!musicas"],
+        ),
+        ("raffles", vec!["!ticket"]),
+        ("queue",vec!["!fila","!entrar","!sair"]),
+        ("discord",vec!["!discord"]),
+        ("predictions",vec!["!bet"]),
+        ("games", vec!["!roleta", "!duelo", "!aceitar", "!bingo"]),
+    ];
+    if name.to_ascii_lowercase().starts_with("!cmd")||native.iter().any(|n| name.eq_ignore_ascii_case(n))
+        || module_commands.iter().any(|(key, commands)| {
+            profile.modules[*key] == true && commands.iter().any(|n| name.eq_ignore_ascii_case(n))
+        })
+    {
+        return Err(format!(
+            "{name} já pertence a um comando nativo ou módulo ativo. Escolha outro nome."
+        ));
+    }
+    let raw: Option<String> = c
+        .query_row(
+            "SELECT data FROM module_state WHERE profile_id=? AND key='voiceRedeem'",
+            [profile_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if let Some(raw) = raw {
+        let cfg: Value = serde_json::from_str(&raw)
+            .map_err(|_| "Confira a configuração dos resgates de voz antes de criar comandos")?;
+        if cfg["bindings"].as_array().is_some_and(|rows| {
+            rows.iter().any(|r| {
+                r["kind"] == "command" && same_command(r["command"].as_str().unwrap_or(""), name)
+            })
+        }) {
+            return Err(format!(
+                "{name} já está configurado no Voicemod. Escolha outro nome."
+            ));
+        }
+    }
+    for (module,key,default) in [("affinity","affinity","!match"),("raffles","community","!sorteio")]{
+      if profile.modules[module]!=true{continue}
+      let raw:Option<String>=c.query_row("SELECT data FROM module_state WHERE profile_id=? AND key=?",params![profile_id,key],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
+      let cfg:Value=match raw{Some(raw)=>serde_json::from_str(&raw).map_err(|_|"Confira a configuração dos módulos antes de criar comandos")?,None=>Value::Null};
+      let command=if module=="affinity"{cfg["command"].as_str()}else{cfg["raffle"]["keyword"].as_str()}.filter(|s|!s.trim().is_empty()).unwrap_or(default);
+      if same_command(command,name){return Err(format!("{name} já pertence a um módulo ativo. Configure o recurso existente em Comunidade ou escolha outro nome."))}
+    }
+    {
+        let mut statement = c
+            .prepare("SELECT data FROM flows WHERE profile_id=?")
+            .map_err(|e| e.to_string())?;
+        let rows = statement
+            .query_map([profile_id], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        for raw in rows {
+            let old: Flow = serde_json::from_str(&raw.map_err(|e| e.to_string())?)
+                .map_err(|_| "Confira os comandos existentes antes de criar um rascunho")?;
+            if old.trigger.kind == "command" && same_command(&old.trigger.pattern, name) {
+                return Err(format!(
+                    "{name} já existe, inclusive se estiver desativado. Nada foi substituído."
+                ));
+            }
+        }
+    }
+    if persist{
+    c.execute(
+        "INSERT INTO flows(id,profile_id,data) VALUES(?1,?2,?3)",
+        params![flow.id, profile_id, serde_json::to_string(&flow).unwrap()],
+    )
+    .map_err(|e| e.to_string())?;
+    }
+    c.commit().map_err(|e| e.to_string())?;
+    Ok(flow)
+}
+
+
 fn chat_flow(profile_id: &str, id: String, name: &str, response: String) -> Flow {
  Flow {
   id,
@@ -179,5 +319,22 @@ mod tests {
  fn test_parse_nome_sem_exclamacao() {
   assert!(parse("!cmd add oi Ola").is_err());
   assert!(parse("!cmd del oi").is_err());
+ }
+}
+
+#[cfg(test)]mod draft_tests{
+ use super::*;use crate::model::Profile;use serde_json::json;use std::sync::Arc;
+ fn setup()->(tempfile::TempDir,Arc<Db>,Profile){let dir=tempfile::tempdir().unwrap();let db=Arc::new(Db::open(&dir.path().join("test.sqlite")).unwrap());let p:Profile=serde_json::from_value(json!({"id":uuid::Uuid::new_v4().to_string(),"name":"P","platform":"twitch","channel":"canal"})).unwrap();db.save_profile(&p).unwrap();(dir,db,p)}
+ #[test]fn draft_is_disabled_and_preserves_existing_aliases(){
+  let(_dir,db,p)=setup();check_draft(&db,&p.id,"!discord","Entre aqui").unwrap();assert!(db.flows(&p.id).unwrap().is_empty());let flow=create_draft(&db,&p.id,"!discord","Entre aqui").unwrap();assert!(!flow.enabled);assert_eq!(flow.actions[0].kind,"chat");assert_eq!(flow.actions[0].text,"Entre aqui");assert_eq!(flow.trigger.cooldown,5);assert_eq!(flow.trigger.user_cooldown,15);
+  let mut existing=flow.clone();existing.trigger.pattern="!discord, !comunidade".into();db.save_flow(&existing).unwrap();assert!(create_draft(&db,&p.id,"!COMUNIDADE","Outro texto").is_err());assert_eq!(db.flows(&p.id).unwrap().len(),1);assert_eq!(db.flows(&p.id).unwrap()[0].actions[0].text,"Entre aqui");
+ }
+ #[test]fn draft_rejects_reserved_voice_module_and_invalid_names(){
+  let(_dir,db,mut p)=setup();p.modules=json!({"points":true,"queue":true,"discord":true,"predictions":true,"affinity":true,"raffles":true});db.save_profile(&p).unwrap();db.set_module(&p.id,"affinity",&json!({"command":"!casal"})).unwrap();db.set_module(&p.id,"community",&json!({"raffle":{"keyword":"!participar"}})).unwrap();db.set_module(&p.id,"voiceRedeem",&json!({"bindings":[{"kind":"command","command":"!robo, !robot"}]})).unwrap();
+  for name in ["!cmd","!cmdnovo","!setgame","!pontos","!fila","!discord","!bet","!casal","!participar","!ROBOT","semBang","!a,b","!a b"]{assert!(create_draft(&db,&p.id,name,"Texto").is_err(),"{name}");}assert!(db.flows(&p.id).unwrap().is_empty());
+  p.third_party=true;db.save_profile(&p).unwrap();assert!(create_draft(&db,&p.id,"!novo","Texto").is_err());
+ }
+ #[test]fn concurrent_drafts_never_overwrite_or_create_duplicate_commands(){
+  let(_dir,db,p)=setup();let barrier=Arc::new(std::sync::Barrier::new(2));let results=std::thread::scope(|scope|{let handles:Vec<_>=(0..2).map(|_|{let db=db.clone();let profile=p.id.clone();let barrier=barrier.clone();scope.spawn(move||{barrier.wait();create_draft(&db,&profile,"!teste","Original")})}).collect();handles.into_iter().map(|h|h.join().unwrap()).collect::<Vec<_>>()});assert_eq!(results.iter().filter(|r|r.is_ok()).count(),1);assert_eq!(db.flows(&p.id).unwrap().len(),1);
  }
 }

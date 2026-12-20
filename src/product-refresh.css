@@ -18,3 +18,5 @@
 .sidebar-bottom .nav-item{font-size:12px;gap:6px;padding-inline:8px}.sidebar-bottom .nav-item small{font-size:9px;margin-left:auto;white-space:nowrap}
 
 [data-theme=light] .hero p,[data-theme=light] .hero .tag{color:var(--brand-olive)}
+
+.assistant-hub .tip p{overflow-wrap:anywhere}.dashboard-status-row>span{min-width:0;overflow-wrap:anywhere}

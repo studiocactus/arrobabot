@@ -90,10 +90,18 @@ pub async fn dispatch(rt: &Arc<Runtime>, p: &Profile, e: &Event, origin: Origin,
   return Err("Este comando só sai do microfone do streamer ou do chat de quem modera.".into());
  }
  let mut action_state=match &talk{Talk::Incomplete(_)=>"incomplete",Talk::Ban{..}|Talk::Confirm=>"confirmation",_=>"completed"};
- let result = execute(rt, p, e, talk).await;
+ let mut speech:Option<String>=None;
+ let mut steps=serde_json::Value::Null;
+ let mut draft=serde_json::Value::Null;
+ let result=if matches!(talk,Talk::UpdateLive{..}|Talk::DraftCommand{..}){
+  match crate::assistant_actions::execute(rt,p,e,&talk).await{
+   Ok(report)=>{action_state=report.state;speech=Some(report.speech);steps=report.steps;draft=report.draft;Ok(Some(report.text))},
+   Err(err)=>Err(err),
+  }
+ }else{execute(rt,p,e,talk).await};
  if rt.intents.replies.waiting(p,e,&crate::listen::Config::read(&rt.db,&p.id).activation){action_state="incomplete";}
  match result {
-  Ok(Some(text)) => {let delivery=respond(rt, p, e, &text).await;rt.dashboard.requests.lock().unwrap().insert(p.id.clone(),serde_json::json!({"at":now(),"state":action_state,"text":text,"delivery":delivery}));},
+  Ok(Some(text)) => {let delivery=respond_with_voice(rt,p,e,&text,speech.as_deref().unwrap_or(&text)).await;rt.dashboard.requests.lock().unwrap().insert(p.id.clone(),serde_json::json!({"at":now(),"state":action_state,"text":text,"delivery":delivery,"steps":steps,"draftFlowId":draft}));},
   Ok(None) => {},
   Err(err) => {
    let delivery=respond(rt, p, e, &format!("Não consegui concluir o pedido: {err}")).await;
@@ -105,26 +113,36 @@ pub async fn dispatch(rt: &Arc<Runtime>, p: &Profile, e: &Event, origin: Origin,
 }
 
 /// Chat e voz são entregas independentes: uma falha nunca repete a ação.
-async fn respond(rt: &Runtime, p: &Profile, e: &Event, text: &str) -> serde_json::Value {
+async fn respond(rt: &Runtime, p: &Profile, e: &Event, text: &str) -> serde_json::Value {respond_with_voice(rt,p,e,text,text).await}
+async fn respond_with_voice(rt:&Runtime,p:&Profile,e:&Event,text:&str,speech:&str)->serde_json::Value{
  let chat=match rt.send(p,e,text).await {Ok(())=>"sent",Err(err)=>{rt.log(&p.id,KIND,&format!("Resposta no chat não enviada: {err}"),"error");"failed"}};
  let mut voice="disabled";let mut audio_id=serde_json::Value::Null;
  if let Ok(fresh)=rt.db.profile(&p.id) {
   if crate::model::blocked(text,&fresh){voice="blocked";rt.log(&p.id,KIND,"Resposta por voz bloqueada pelas restrições do perfil.","error");}
   else if rt.db.module(&p.id,"voice")["spokenReplies"]!=false {
-   match crate::tts::speak(rt,&p.id,text).await {Ok(out)=>{voice="delivered";audio_id=out["id"].clone();},Err(err)=>{voice="failed";rt.log(&p.id,KIND,&format!("Resposta por voz não enviada; confira Texto para voz e Áudio do BotLive: {err}"),"error");}}
+   match crate::tts::speak(rt,&p.id,speech).await {Ok(out)=>{voice="delivered";audio_id=out["id"].clone();},Err(err)=>{voice="failed";rt.log(&p.id,KIND,&format!("Resposta por voz não enviada; confira Texto para voz e Áudio do BotLive: {err}"),"error");}}
   }
  }
  serde_json::json!({"chat":chat,"voice":voice,"audioId":audio_id})
 }
-pub async fn feedback(rt:&Runtime,p:&Profile,e:&Event,text:&str,state:&str){
+pub async fn feedback(rt:&Runtime,p:&Profile,e:&Event,text:&str,state:&str){feedback_with_voice(rt,p,e,text,text,state).await}
+pub async fn feedback_with_voice(rt:&Runtime,p:&Profile,e:&Event,text:&str,speech:&str,state:&str){
  let at=now();rt.log(&p.id,KIND,text,if state=="failed"{"error"}else{"info"});
- let delivery=respond(rt,p,e,text).await;
+ let chat=proposal_chat(text,speech,state);
+ let delivery=respond_with_voice(rt,p,e,&chat,speech).await;
  rt.dashboard.requests.lock().unwrap().insert(p.id.clone(),serde_json::json!({"at":at,"state":state,"text":text,"delivery":delivery}));
+}
+
+fn proposal_chat(text:&str,speech:&str,state:&str)->String{
+ if state!="proposed"||text==speech||text.chars().count()<=450{return text.into()}
+ let prefix="Prévia abreviada: confira o pedido completo no painel do BotLive antes de confirmar. ";
+ format!("{prefix}{}…",text.chars().take(450-prefix.chars().count()-1).collect::<String>())
 }
 
 async fn execute(rt: &Arc<Runtime>, p: &Profile, e: &Event, talk: Talk) -> Result<Option<String>, String> {
  let reply = match talk {
   Talk::Ignore => return Ok(None),
+  Talk::UpdateLive{..}|Talk::DraftCommand{..}=>return Err("Confirme o pedido antes de executar".into()),
   Talk::Reply(request) => Some(crate::directed_replies::execute(rt,p,e,request).await?),
   Talk::Incomplete(hint) => Some(hint.to_owned()),
   Talk::Title(title) => {
@@ -191,6 +209,7 @@ async fn execute(rt: &Arc<Runtime>, p: &Profile, e: &Event, talk: Talk) -> Resul
    }
   },
   Talk::Cancel => {
+   let executing=rt.intents.assistant.executing_for(p,e);
    let ai_cancelled=rt.intents.assistant.cancel(p,e);
    let reply_cancelled=rt.intents.replies.cancel(p,e,&crate::listen::Config::read(&rt.db,&p.id).activation);
    let n = {
@@ -201,7 +220,7 @@ async fn execute(rt: &Arc<Runtime>, p: &Profile, e: &Event, talk: Talk) -> Resul
     before - pend.len()
    };
    let n=n+usize::from(reply_cancelled)+usize::from(ai_cancelled);
-   Some(if n > 0 { format!("{n} pedido(s) cancelado(s): nada será executado.") } else { "Nada pendente para cancelar.".into() })
+   Some(if executing{"Cancelamento solicitado: etapas ainda não iniciadas serão canceladas. Ações já enviadas podem ter sido aplicadas.".into()}else if n > 0 { format!("{n} pedido(s) cancelado(s): nada será executado.") } else { "Nada pendente para cancelar.".into() })
   },
   Talk::VoiceNormal => Some(voice_normal(rt, p).await?),
  };
@@ -242,6 +261,7 @@ async fn voice_normal(rt: &Arc<Runtime>, p: &Profile) -> Result<String, String> 
 
 #[cfg(test)]
 mod tests {
+ #[test]fn long_native_proposals_fit_chat_and_explicitly_require_reading_the_full_panel(){let raw="R".repeat(700);let text=super::proposal_chat(&raw,"Resumo falado","proposed");assert_eq!(text.chars().count(),450);assert!(text.starts_with("Prévia abreviada"));assert!(text.contains("painel do BotLive"));assert_eq!(super::proposal_chat("Curto","Resumo","proposed"),"Curto");assert_eq!(super::proposal_chat(&raw,&raw,"proposed"),raw);}
  use super::*;
  use serde_json::{json, Value};
 

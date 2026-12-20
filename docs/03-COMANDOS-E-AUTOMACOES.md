@@ -310,3 +310,22 @@ Há no máximo uma análise em andamento por perfil, com prazo de 15 segundos. C
 
 
 Quando o modelo classifica a mensagem como conversa comum (`none`), ela segue para os módulos e automações já configurados, sem criar proposta e sem apagar uma confirmação de moderação existente. Uma confirmação antiga só é substituída quando há uma nova proposta administrativa válida; erro, cancelamento ou resultado tardio não fazem essa troca.
+
+## Pedidos encadeados e comandos por conversa
+
+Em **Assistente → Identidade**, o quadro **Peça, confira e confirme** apresenta os formatos desta primeira etapa. Funcionam sem provedor de IA e com o nome de ativação salvo.
+
+- `Arroba, mude a categoria para Minecraft e coloque o título Construindo com o chat`. O bot resume os dois valores e pede confirmação. Também aceita título antes da categoria e valores entre aspas, por exemplo `Arroba, coloque o título “Não mude o jogo!” e altere a categoria para Minecraft`. A execução trata a categoria primeiro.
+- `Arroba, crie o comando !discord: Entre no nosso Discord https://discord.gg/seu-convite`. Informe o texto e o endereço reais; o bot não inventa nome, resposta ou link. Após a confirmação, o comando aparece **desativado** na tela Comandos, com o nome Rascunho. Use o editor e o teste existentes e ative quando estiver pronto. Esta etapa cria apenas comandos de resposta fixa, não cadeias arbitrárias de automação.
+
+Chame o assistente e diga **confirme** em até 30 segundos, ou **cancele**. A confirmação vale para a mesma pessoa, perfil e origem; uma solicitação por voz não é confirmada por outra pessoa no chat. Troca de conta/canal/ativação, expiração ou desconexão invalidam o pedido. Título e categoria continuam disponíveis a streamer e moderadores autorizados; rascunhos por conversa são exclusivos do streamer no próprio perfil Twitch. Os comandos diretos antigos mantêm seu comportamento.
+
+O dashboard apresenta resultado por etapa: concluída, sem confirmação, não iniciada ou cancelada. Se a resposta de uma etapa não for confirmada, a próxima não começa. Uma resposta perdida pode corresponder a uma alteração já aceita pela Twitch: confira o estado do canal antes de fazer novo pedido. Não há repetição automática nem desfazer automático de alterações já enviadas. Cancelar durante a execução interrompe etapas ainda não iniciadas, sem prometer reverter uma ação já enviada.
+
+Falhar a confirmação no chat ou o áudio não repete a criação/alteração. Rascunhos são conferidos antes da proposta e novamente ao salvar: comandos existentes, inclusive desativados e apelidos, comandos nativos, módulos ativos e vínculos de voz não são substituídos. A lista de Comandos/Automações aberta recebe o aviso de novo rascunho. No dashboard, **Revisar rascunho em Comandos** leva ao editor atual. O modo privacidade também oculta os valores das etapas.
+
+Nas novas propostas, a voz pede que você confira os valores no chat/painel. Após executar, ela resume o estado das etapas. A resposta literal do comando e os valores ficam no texto, evitando que a fala de confirmação repita conteúdo do usuário como uma nova instrução. Fones e microfone físico continuam recomendados; esta medida não substitui homologação de áudio real.
+
+Propostas de rascunho com resposta longa podem exceder o limite de mensagem da Twitch. Nesse caso, o chat identifica **Prévia abreviada** e orienta conferir o pedido completo no painel; o dashboard mantém o texto completo. O rascunho continua desativado para revisão após a confirmação.
+
+Se `!discord` já for fornecido pelo módulo Discord ativo, configure o convite no recurso existente em Comunidade. O pedido de criação informa o conflito; não cria um comando concorrente. O mesmo cuidado vale para fila, pontos, músicas, apostas, sorteios, Match e vínculos de voz.

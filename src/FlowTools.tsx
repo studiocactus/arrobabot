@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {listen} from '@tauri-apps/api/event';
 import {Save,Play,Trash2,Pencil,Package,Workflow,Copy} from 'lucide-react';
 import {api,desktop} from './api';
 import {friendlyMessage} from './errors';
@@ -23,6 +24,7 @@ export function useFlows(profileId:string,notify:Notify){
  const [flows,setFlows]=useState<Flow[]>([]);
  const refresh=()=>api<Flow[]>('flows',{profileId}).then(setFlows).catch(e=>notify(friendlyMessage(e)));
  useEffect(()=>{void refresh()},[profileId]);
+ useEffect(()=>{if(!desktop)return;let cancelled=false;let off:(()=>void)|undefined;void listen<{profileId:string}>('flows-changed',({payload})=>{if(!cancelled&&payload.profileId===profileId)void refresh()}).then(fn=>{if(cancelled)fn();else off=fn}).catch(e=>notify(friendlyMessage(e)));return()=>{cancelled=true;off?.()}},[profileId,notify]);
  return {flows,refresh};
 }
 

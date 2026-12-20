@@ -1,5 +1,37 @@
 # Histórico de atualizações
 
+# BotLive 0.20.40
+
+## O que mudou
+
+Primeira etapa de pedidos encadeados e criação de comandos por conversa. Categoria e título podem ser solicitados juntos por streamer ou moderador autorizado, com resumo e confirmação pela mesma pessoa em até 30 segundos. A execução trata categoria primeiro, apresenta o resultado de cada etapa e não inicia a seguinte quando a anterior não foi confirmada. Cancelamento, desconexão e mudança de configuração impedem etapas ainda não iniciadas; alterações já enviadas não são desfeitas automaticamente.
+
+O streamer do próprio perfil Twitch pode pedir um comando de resposta fixa. O bot confere o nome e o texto antes da proposta e novamente na transação de criação. O comando nasce desativado, no editor atual: não substitui comandos existentes, apelidos, nomes nativos, módulos ativos ou vínculos do Voicemod. A lista aberta recebe o novo rascunho e o dashboard oferece o caminho para revisão.
+
+Os novos formatos funcionam sem IA. O catálogo interpretado pelo modelo continua limitado aos pedidos individuais anteriores. A central apresenta exemplos e instruções de confirmação. O dashboard distingue conclusão parcial, etapa sem confirmação, etapa não iniciada e rascunho criado; o modo privacidade oculta os valores. A fala resume a proposta e o resultado sem repetir o conteúdo literal como instrução. Propostas longas são identificadas no chat como prévia abreviada, com texto completo no painel.
+
+## Como usar
+
+Com o nome de ativação salvo, diga ou escreva: Arroba, mude a categoria para Minecraft e coloque o título Construindo com o chat. Confira os dois valores e responda Arroba, confirme em até 30 segundos, ou Arroba, cancele. Também aceita título antes da categoria e valores entre aspas. A categoria é tratada primeiro e os resultados aparecem separadamente.
+
+Para criar: Arroba, crie o comando !discord: Entre no nosso Discord https://discord.gg/seu-convite. Informe a resposta e o endereço reais; o bot não inventa links. Após conferir e confirmar, abra Comandos, revise o rascunho, teste e ative quando estiver pronto. Somente o streamer cria rascunhos por este caminho; os comandos de gerenciamento antigos continuam disponíveis com suas regras existentes. Esta etapa cria respostas fixas, não automações arbitrárias.
+
+O quadro Peça, confira e confirme fica em Assistente → Identidade. O dashboard mostra Revisar rascunho em Comandos quando a criação termina. Veja os capítulos Comandos e automações e IA e memória para permissões, formatos e limites.
+
+## Validação
+
+TypeScript, build de produção, 188 testes unitários e 9 testes dos scripts de atualização aprovados localmente. Manual de 33 capítulos gerado. Dezessete testes Playwright passaram no servidor de desenvolvimento; após ajustes de quebra de texto, 36 testes de regressão passaram no build compilado, cobrindo novos pedidos, privacidade, atualização da lista, editor, dashboard, voz e Voicemod. A auditoria geral de layout passou em 680, 922, 1152, 1280 e 1440 pixels. Capturas incluem 1100 e 1680 pixels.
+
+Testes Rust adicionados cobrem leitura dos pedidos e dados entre aspas, ausência de ativação/negação, confirmação única, expiração, isolamento, cancelamento e desconexão; transação e concorrência na criação, nomes reservados e preservação de comandos existentes; estado por etapa, falha parcial sem repetição e resumos falados sem conteúdo literal. Rustfmt executado e o parser foi compilado para metadados de teste. A suíte nativa completa depende da CI Windows, pois a máquina local não dispõe de link.exe. A publicação depende da aprovação da CI e conferência do manifesto público.
+
+## Limitações
+
+Não houve homologação com contas Twitch, microfone, áudio OBS ou resgates reais nesta entrega. Os testes de resultado por etapa usam executores simulados; as alterações reais reutilizam as operações Twitch existentes. Uma resposta de rede perdida pode corresponder a uma ação já aceita: confira o canal antes de fazer novo pedido. Não há repetição automática nem reversão de ações já enviadas. Cancelar não retira um pedido que já chegou ao serviço externo.
+
+Os formatos são locais e explícitos, com uma categoria e um título completos ou comando e resposta separados por dois-pontos. Pedidos incompletos recebem orientação. Rascunhos ficam desativados e exigem revisão/ativação manual. O catálogo de IA não inclui criação de automações nem OBS. O build mantém o aviso de pacote JavaScript principal acima de 500 kB. As cores e o banner restaurados na v0.20.39 foram preservados.
+
+---
+
 # BotLive 0.20.39
 
 ## O que mudou

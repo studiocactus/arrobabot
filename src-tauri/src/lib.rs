@@ -42,6 +42,7 @@ mod voice_redemptions;
 mod intents;
 mod assistant_intents;
 mod assistant_settings;
+mod assistant_actions;
 mod directed_replies;
 mod runs;
 mod action_library;
