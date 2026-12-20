@@ -6,6 +6,8 @@
 /// Exige a palavra de ativação do Controle por voz, igual à fala.
 #[derive(Debug,Clone,PartialEq)]
 pub enum Talk{
+ UpdateLive{category:String,title:String},
+ DraftCommand{command:String,response:String},
  Reply(ReplyRequest),
  /// Não parece comando: segue o processamento normal do chat.
  Ignore,
@@ -298,11 +300,63 @@ fn moderation(tokens:&[String])->Option<Talk>{
   Some(Talk::Ban{login})
  }
 }
+
+const HINT_BATCH:&str="Diga uma categoria e um título completos. Exemplo: arroba, mude a categoria para Minecraft e coloque o título Construindo com o chat. Nenhuma etapa foi iniciada.";
+const HINT_DRAFT:&str="Diga o comando e a resposta literal. Exemplo: arroba, crie o comando !discord: Entre no nosso Discord. O rascunho será criado desativado após sua confirmação.";
+fn outside_quotes(value:&str)->Option<String>{
+ let mut quote=None;let mut out=String::new();
+ for c in value.chars(){
+  if let Some(end)=quote{out.push(' ');if c==end{quote=None;}}
+  else if let Some(end)=match c{'"'=>Some('"'),'\''=>Some('\''),'“'=>Some('”'),'«'=>Some('»'),_=>None}{quote=Some(end);out.push(' ');}
+  else{out.push(c);}
+ }
+ if quote.is_some(){None}else{Some(out)}
+}
+fn literal_value(value:&str)->String{
+ let value=value.trim();let chars:Vec<char>=value.chars().collect();
+ if chars.len()>=2&&matches!((chars[0],*chars.last().unwrap()),('"','"')|('\'','\'')|('“','”')|('«','»')){chars[1..chars.len()-1].iter().collect::<String>().trim().to_owned()}else{value.to_owned()}
+}
+fn extended_request(message:&str,activation:&str)->Option<Talk>{
+ let body=addressed(message,activation)?;
+ let header=body.split_once(':').map(|(h,_)|h).unwrap_or(body);
+ let head=folded(header);let tokens:Vec<_>=head.split_whitespace().collect();
+ if tokens.first().is_some_and(|w|["crie","cria","criar","prepare","monte"].contains(w))&&tokens.contains(&"comando"){
+  let mut i=1;while tokens.get(i).is_some_and(|w|["um","o","novo"].contains(w)){i+=1;}
+  if tokens.get(i)!=Some(&"comando"){return Some(Talk::Incomplete(HINT_DRAFT))}i+=1;
+  let Some(command)=header.split_whitespace().nth(i) else{return Some(Talk::Incomplete(HINT_DRAFT))};
+  let Some((_,response))=body.split_once(':') else{return Some(Talk::Incomplete(HINT_DRAFT))};
+  if tokens.len()!=i+1||crate::cmd_manager::draft_name(command).is_err()||response.trim().is_empty()||response.trim().chars().count()>450||response.contains(['\n','\r']){return Some(Talk::Incomplete(HINT_DRAFT))}
+  return Some(Talk::DraftCommand{command:command.to_ascii_lowercase(),response:response.trim().into()});
+ }
+ if body.chars().count()>1500||body.contains(['\n','\r']){return None}
+ let masked=outside_quotes(body)?;
+ if masked.contains(['?',';']){return None}
+ let chars:Vec<char>=body.chars().collect();let f:Vec<char>=folded(&masked).chars().collect();let spans=words(&f);let tokens:Vec<_>=spans.iter().map(|&sp|at(&f,sp)).collect();
+ if tokens.iter().any(|w|has(NEGATIONS,w)||has(BAN,w)||has(UNBAN,w)||has(TIMEOUT,w)||has(CANCEL,w)||has(CONFIRM,w)){return None}
+ let splits:Vec<_>=tokens.iter().enumerate().filter(|(i,w)|w.as_str()=="e"&&tokens.get(i+1).is_some_and(|w|has(VERBS,w))).map(|(i,_)|i).collect();
+ if splits.is_empty(){return None}if splits.len()!=1{return Some(Talk::Incomplete(HINT_BATCH))}let split=splits[0];
+ let left:String=chars[..spans[split].0].iter().collect();let right:String=chars[spans[split].1..].iter().collect();
+ let clause=|value:&str|->Option<(bool,String)>{
+  let original:Vec<char>=value.chars().collect();let f:Vec<char>=folded(&outside_quotes(value)?).chars().collect();let spans=words(&f);let tokens:Vec<_>=spans.iter().map(|&sp|at(&f,sp)).collect();
+  if !tokens.first().is_some_and(|w|has(VERBS,w)){return None}
+  let mut i=1;while tokens.get(i).is_some_and(|w|["a","o","nova","novo"].contains(&w.as_str())){i+=1;}
+  let title=has(TITLE,tokens.get(i)?);if !title&&!has(CATEGORY,tokens.get(i)?){return None}i+=1;
+  while tokens.get(i).is_some_and(|w|["do","da","jogo","live"].contains(&w.as_str())){i+=1;}
+  if tokens.get(i).is_some_and(|w|has(SEPARATORS,w)||w=="como"){i+=1;}
+  let text:String=original[spans.get(i-1)?.1..].iter().collect();let text=literal_value(text.trim_start_matches(|c:char|c.is_whitespace()||c==':'));
+  if text.is_empty()||text.chars().count()>if title{140}else{120}||tokens[i..].iter().any(|w|has(VERBS,w)||["crie","cria","criar","prepare","monte","mostre","exiba","oculte","ative","desative"].contains(&w.as_str())){return None}
+  Some((title,text))
+ };
+ let Some((first,a))=clause(left.trim()) else{return Some(Talk::Incomplete(HINT_BATCH))};let Some((second,b))=clause(right.trim()) else{return Some(Talk::Incomplete(HINT_BATCH))};if first==second{return Some(Talk::Incomplete(HINT_BATCH))}
+ let (category,title)=if first{(b,a)}else{(a,b)};
+ Some(Talk::UpdateLive{category,title})
+}
 /// Lê uma mensagem de chat como comando natural. A ordem é sempre a mesma:
 /// ativação, verbo, intenção, valor; o que não passa em uma etapa cai em
 /// Ignore e a mensagem segue o fluxo normal do chat.
 pub fn parse(message:&str,activation:&str)->Talk{
  if let Some(reply)=reply_request(message,activation){return reply}
+ if let Some(request)=extended_request(message,activation){return request}
  // Sem palavra cadastrada não há comando natural no chat.
  let stops:Vec<String>=activation.split(',').map(str::trim).filter(|s|!s.is_empty()).map(|s|folded(s)).collect();
  if stops.is_empty(){return Talk::Ignore}
@@ -349,6 +403,22 @@ pub fn parse(message:&str,activation:&str)->Talk{
 }
 #[cfg(test)] mod tests {
  use super::*;
+ #[test] fn combined_update_preserves_values_and_quoted_data(){
+  for text in ["arroba, mude a categoria para Minecraft e coloque o título Construindo com o chat","server, coloque o título Construindo com o chat e mude a categoria para Minecraft","arroba, mude a categoria do jogo para Minecraft e coloque o título Construindo com o chat"]{
+   assert_eq!(parse(text,"arroba,server"),Talk::UpdateLive{category:"Minecraft".into(),title:"Construindo com o chat".into()});
+  }
+  assert_eq!(parse("arroba, coloque o título “Não mude o jogo!” e altere a categoria para Minecraft","arroba"),Talk::UpdateLive{category:"Minecraft".into(),title:"Não mude o jogo!".into()});
+ }
+ #[test] fn combined_update_never_falls_through_to_a_single_incomplete_action(){
+  for text in ["arroba, mude a categoria para Minecraft e coloque o título","arroba, mude a categoria para Minecraft e mude a categoria para Valorant","arroba, mude a categoria para Minecraft e coloque o título Live e mude a categoria para Valorant"]{assert!(matches!(parse(text,"arroba"),Talk::Incomplete(_)),"{text}");}
+  for text in ["mude a categoria para Minecraft e coloque o título Live","arroba, não mude a categoria para Minecraft e coloque o título Live","arroba, 'mude a categoria para Minecraft e coloque o título Live'"]{assert_eq!(parse(text,"arroba"),Talk::Ignore,"{text}");}
+ }
+ #[test] fn conversational_draft_uses_only_the_literal_response(){
+  assert_eq!(parse("arroba, crie o comando !Discord: Não esqueça: https://discord.gg/exemplo","arroba"),Talk::DraftCommand{command:"!discord".into(),response:"Não esqueça: https://discord.gg/exemplo".into()});
+  for text in ["arroba, crie o comando !discord","arroba, crie o comando !discord:","arroba, crie o comando !a,b: Oi","arroba, crie um comando para meu Discord"]{assert!(matches!(parse(text,"arroba"),Talk::Incomplete(_)),"{text}");}
+  assert_eq!(parse("crie o comando !discord: Oi","arroba"),Talk::Ignore);
+ }
+
  #[test] fn directed_reply_supports_spoken_and_typed_requests(){
   for (input,exact,text) in [("arroba, diga para @Ana: Uso um AT2020!",true,"Uso um AT2020!"),("arroba, diga para Ana que uso um AT2020",true,"uso um AT2020"),("server responda à Ana onde estão minhas configurações",false,"onde estão minhas configurações"),("arroba responda Ana sobre o meu teclado",false,"o meu teclado")]{
    assert_eq!(parse(input,"arroba,server"),Talk::Reply(ReplyRequest{target:"Ana".into(),text:text.into(),exact,selector:None}));

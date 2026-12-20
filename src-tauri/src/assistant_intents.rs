@@ -298,6 +298,187 @@ mod tests {
         ));
         assert_eq!(clears.get(), 1);
     }
+
+    #[test]
+    fn spoken_proposals_are_not_administrative_commands() {
+        for talk in [
+            native_request(),
+            Talk::DraftCommand {
+                command: "!discord".into(),
+                response: "Texto".into(),
+            },
+        ] {
+            for activation in [
+                "arroba",
+                "server",
+                "assistente",
+                "comando",
+                "categoria",
+                "preparei",
+            ] {
+                assert_eq!(
+                    crate::natural::parse(proposal_voice(&talk), activation),
+                    Talk::Ignore
+                );
+            }
+        }
+    }
+    fn native_request() -> Talk {
+        Talk::UpdateLive {
+            category: "Minecraft".into(),
+            title: "Construindo".into(),
+        }
+    }
+    #[test]
+    fn native_proposal_is_scoped_confirmed_once_and_does_not_require_ai() {
+        let a = Assistant::default();
+        let p = profile();
+        let e = event(&p);
+        let request = native_request();
+        assert!(a.claim(&p, &e, "arroba", false, &request).is_err());
+        let id = a.begin(&p, &e, "arroba").unwrap();
+        assert!(a.finish_scoped(&p, &e, "arroba", id, Some(request.clone()), false, || {}));
+        let mut other = e.clone();
+        other.user_id = "other".into();
+        assert!(a.take(&p, &other, "arroba", false).is_none());
+        assert_eq!(a.take(&p, &e, "arroba", false).unwrap().unwrap(), request);
+        let guard = a.claim(&p, &e, "arroba", false, &request).unwrap();
+        assert!(guard.current_for(&p, "arroba"));
+        assert!(a.take(&p, &e, "arroba", false).is_none());
+        assert!(a.claim(&p, &e, "arroba", false, &request).is_err());
+        assert!(a.begin(&p, &e, "arroba").is_none());
+        assert!(!a.cancel(&p, &other));
+        assert!(guard.current_for(&p, "arroba"));
+        assert!(a.cancel(&p, &e));
+        assert!(!guard.current_for(&p, "arroba"));
+        assert!(a.begin(&p, &e, "arroba").is_none());
+        drop(guard);
+        assert!(a.begin(&p, &e, "arroba").is_some());
+    }
+    #[test]
+    fn native_confirmation_rejects_expiration_configuration_change_and_disconnect() {
+        for mode in ["expire", "activation", "account", "disconnect"] {
+            let a = Assistant::default();
+            let mut p = profile();
+            let e = event(&p);
+            let id = a.begin(&p, &e, "arroba").unwrap();
+            a.finish_scoped(&p, &e, "arroba", id, Some(native_request()), false, || {});
+            if mode == "expire" {
+                a.0.lock().unwrap().pending.values_mut().next().unwrap().at =
+                    Instant::now() - TTL - Duration::from_secs(1);
+            }
+            if mode == "account" {
+                p.bot_id = "changed".into();
+            }
+            if mode == "disconnect" {
+                a.clear(&p.id);
+                assert!(a.take(&p, &e, "arroba", false).is_none());
+                continue;
+            }
+            assert!(a
+                .take(
+                    &p,
+                    &e,
+                    if mode == "activation" {
+                        "server"
+                    } else {
+                        "arroba"
+                    },
+                    false
+                )
+                .unwrap()
+                .is_err());
+        }
+        let a = Assistant::default();
+        let p = profile();
+        let e = event(&p);
+        let request = native_request();
+        let id = a.begin(&p, &e, "arroba").unwrap();
+        a.finish_scoped(&p, &e, "arroba", id, Some(request.clone()), false, || {});
+        a.take(&p, &e, "arroba", false).unwrap().unwrap();
+        let guard = a.claim(&p, &e, "arroba", false, &request).unwrap();
+        a.clear(&p.id);
+        assert!(!guard.current_for(&p, "arroba"));
+        assert!(a.begin(&p, &e, "arroba").is_none());
+        drop(guard);
+        assert!(a.begin(&p, &e, "arroba").is_some());
+    }
+    #[tokio::test]
+    async fn native_draft_requires_streamer_confirmation_and_is_never_activated() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = Runtime::new(dir.path().into()).unwrap();
+        let mut p = profile();
+        p.channel_id = String::new();
+        rt.db.save_profile(&p).unwrap();
+        rt.db
+            .set_module(
+                &p.id,
+                "voice",
+                &json!({"activation":"arroba","spokenReplies":false,"naturalAi":false}),
+            )
+            .unwrap();
+        let mut e = event(&p);
+        e.message = "arroba, crie o comando !discord: Entre no nosso Discord".into();
+        let mut moderator = e.clone();
+        moderator.role = "moderator".into();
+        assert!(handle(&rt, &p, &moderator, Origin::Chat, "arroba").await);
+        assert!(rt
+            .intents
+            .assistant
+            .take(&p, &moderator, "arroba", false)
+            .is_none());
+        assert!(rt.db.flows(&p.id).unwrap().is_empty());
+        assert!(handle(&rt, &p, &e, Origin::Chat, "arroba").await);
+        assert!(rt.db.flows(&p.id).unwrap().is_empty());
+        assert_eq!(
+            rt.dashboard.requests.lock().unwrap()[&p.id]["state"],
+            "proposed"
+        );
+        e.message = "arroba, confirme".into();
+        assert!(handle(&rt, &p, &e, Origin::Chat, "arroba").await);
+        let flows = rt.db.flows(&p.id).unwrap();
+        assert_eq!(flows.len(), 1);
+        assert!(!flows[0].enabled);
+        assert_eq!(flows[0].trigger.pattern, "!discord");
+        assert_eq!(
+            rt.dashboard.requests.lock().unwrap()[&p.id]["state"],
+            "draft"
+        );
+        handle(&rt, &p, &e, Origin::Chat, "arroba").await;
+        assert_eq!(rt.db.flows(&p.id).unwrap().len(), 1);
+    }
+    #[tokio::test]
+    async fn cancelled_native_draft_creates_nothing_and_batch_failure_does_not_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = Runtime::new(dir.path().into()).unwrap();
+        let mut p = profile();
+        p.channel_id = String::new();
+        rt.db.save_profile(&p).unwrap();
+        rt.db
+            .set_module(
+                &p.id,
+                "voice",
+                &json!({"activation":"arroba","spokenReplies":false}),
+            )
+            .unwrap();
+        let mut e = event(&p);
+        e.message = "arroba, crie o comando !discord: Entre aqui".into();
+        handle(&rt, &p, &e, Origin::Chat, "arroba").await;
+        e.message = "arroba, cancele".into();
+        handle(&rt, &p, &e, Origin::Chat, "arroba").await;
+        e.message = "arroba, confirme".into();
+        handle(&rt, &p, &e, Origin::Chat, "arroba").await;
+        assert!(rt.db.flows(&p.id).unwrap().is_empty());
+        e.message = "arroba, mude a categoria para Minecraft e coloque o título Construindo".into();
+        handle(&rt, &p, &e, Origin::Chat, "arroba").await;
+        e.message = "arroba, confirme".into();
+        handle(&rt, &p, &e, Origin::Chat, "arroba").await;
+        let request = rt.dashboard.requests.lock().unwrap()[&p.id].clone();
+        assert_eq!(request["state"], "failed");
+        assert_eq!(request["steps"][0]["state"], "unconfirmed");
+        assert_eq!(request["steps"][1]["state"], "not_started");
+        assert!(rt.intents.assistant.take(&p, &e, "arroba", false).is_none());
+    }
     #[tokio::test]
     async fn disabled_and_unauthorized_requests_do_not_call_the_model() {
         let dir = tempfile::tempdir().unwrap();
@@ -436,12 +617,20 @@ struct Pending {
     scope: String,
     at: Instant,
     talk: Talk,
+    requires_ai: bool,
+}
+struct InFlight {
+    id: u64,
+    actor: String,
+    cancelled: bool,
 }
 #[derive(Default)]
 struct State {
     next: u64,
     active: HashMap<String, Ticket>,
     pending: HashMap<String, Pending>,
+    confirmed: HashMap<String, Pending>,
+    executing: HashMap<String, InFlight>,
 }
 #[derive(Default)]
 pub struct Assistant(Mutex<State>);
@@ -450,11 +639,22 @@ impl Assistant {
         let mut s = self.0.lock().unwrap();
         s.active.remove(profile);
         s.pending.retain(|_, v| v.profile != profile);
+        s.confirmed.retain(|_, v| v.profile != profile);
+        if let Some(task) = s.executing.get_mut(profile) {
+            task.cancelled = true;
+        }
     }
     pub fn cancel(&self, p: &Profile, e: &Event) -> bool {
         let mut s = self.0.lock().unwrap();
         let key = actor(p, e);
         let mut changed = s.pending.remove(&key).is_some();
+        changed |= s.confirmed.remove(&key).is_some();
+        if let Some(task) = s.executing.get_mut(&p.id) {
+            if task.actor == key && !task.cancelled {
+                task.cancelled = true;
+                changed = true;
+            }
+        }
         if let Some(t) = s.active.get_mut(&p.id) {
             if t.actor == key {
                 t.cancelled = true;
@@ -466,7 +666,11 @@ impl Assistant {
     fn begin(&self, p: &Profile, e: &Event, activation: &str) -> Option<u64> {
         let mut s = self.0.lock().unwrap();
         s.pending.retain(|_, v| v.at.elapsed() < TTL);
-        if s.active.contains_key(&p.id) || s.pending.contains_key(&actor(p, e)) {
+        s.confirmed.retain(|_, v| v.at.elapsed() < TTL);
+        if s.active.contains_key(&p.id)
+            || s.executing.contains_key(&p.id)
+            || s.pending.contains_key(&actor(p, e))
+        {
             return None;
         }
         s.next = s.next.wrapping_add(1);
@@ -502,6 +706,18 @@ impl Assistant {
         talk: Option<Talk>,
         clear_ban: impl FnOnce(),
     ) -> bool {
+        self.finish_scoped(p, e, activation, id, talk, true, clear_ban)
+    }
+    fn finish_scoped(
+        &self,
+        p: &Profile,
+        e: &Event,
+        activation: &str,
+        id: u64,
+        talk: Option<Talk>,
+        requires_ai: bool,
+        clear_ban: impl FnOnce(),
+    ) -> bool {
         let mut s = self.0.lock().unwrap();
         if !s.active.get(&p.id).is_some_and(|t| t.id == id) {
             return false;
@@ -519,6 +735,7 @@ impl Assistant {
                     scope: t.scope,
                     at: Instant::now(),
                     talk,
+                    requires_ai,
                 },
             );
         }
@@ -531,17 +748,126 @@ impl Assistant {
         activation: &str,
         enabled: bool,
     ) -> Option<Result<Talk, String>> {
-        let pending = self.0.lock().unwrap().pending.remove(&actor(p, e))?;
+        let mut state = self.0.lock().unwrap();
+        let key = actor(p, e);
+        let pending = state.pending.remove(&key)?;
         Some(
-            if enabled && pending.at.elapsed() < TTL && pending.scope == scope(p, activation) {
-                Ok(pending.talk)
+            if (enabled || !pending.requires_ai)
+                && pending.at.elapsed() < TTL
+                && pending.scope == scope(p, activation)
+            {
+                let talk = pending.talk.clone();
+                if matches!(talk, Talk::UpdateLive { .. } | Talk::DraftCommand { .. }) {
+                    state.confirmed.insert(key, pending);
+                }
+                Ok(talk)
             } else {
                 Err("O pedido expirou ou a configuração mudou. Faça um novo pedido; nada foi executado.".into())
             },
         )
     }
 }
+pub struct Execution<'a> {
+    assistant: &'a Assistant,
+    profile: String,
+    id: u64,
+    scope: String,
+}
+impl Execution<'_> {
+    pub fn current_for(&self, p: &Profile, activation: &str) -> bool {
+        p.id == self.profile
+            && self.scope == scope(p, activation)
+            && self
+                .assistant
+                .0
+                .lock()
+                .unwrap()
+                .executing
+                .get(&self.profile)
+                .is_some_and(|task| task.id == self.id && !task.cancelled)
+    }
+}
+impl Drop for Execution<'_> {
+    fn drop(&mut self) {
+        let mut state = self.assistant.0.lock().unwrap();
+        if state
+            .executing
+            .get(&self.profile)
+            .is_some_and(|task| task.id == self.id)
+        {
+            state.executing.remove(&self.profile);
+        }
+    }
+}
+impl Assistant {
+    pub fn executing_for(&self, p: &Profile, e: &Event) -> bool {
+        self.0
+            .lock()
+            .unwrap()
+            .executing
+            .get(&p.id)
+            .is_some_and(|task| task.actor == actor(p, e))
+    }
+    pub fn claim<'a>(
+        &'a self,
+        p: &Profile,
+        e: &Event,
+        activation: &str,
+        enabled: bool,
+        talk: &Talk,
+    ) -> Result<Execution<'a>, String> {
+        let mut state = self.0.lock().unwrap();
+        let pending = state
+            .confirmed
+            .remove(&actor(p, e))
+            .ok_or("O pedido precisa ser confirmado antes de executar")?;
+        if pending.at.elapsed() >= TTL
+            || pending.scope != scope(p, activation)
+            || pending.talk != *talk
+            || pending.requires_ai && !enabled
+        {
+            return Err(
+                "A confirmação expirou ou a configuração mudou; faça um novo pedido".into(),
+            );
+        }
+        if state.executing.contains_key(&p.id) {
+            return Err(
+                "Outro pedido está em execução neste perfil. Aguarde e faça um novo pedido.".into(),
+            );
+        }
+        state.next = state.next.wrapping_add(1);
+        let id = state.next;
+        state.executing.insert(
+            p.id.clone(),
+            InFlight {
+                id,
+                actor: actor(p, e),
+                cancelled: false,
+            },
+        );
+        Ok(Execution {
+            assistant: self,
+            profile: p.id.clone(),
+            id,
+            scope: pending.scope,
+        })
+    }
+}
+
+fn proposal_voice(talk: &Talk) -> &'static str {
+    match talk{
+ Talk::UpdateLive{..}=>"Preparei a atualização de categoria e título. Confira o resumo e as instruções no painel antes de autorizar.",
+ Talk::DraftCommand{..}=>"Preparei um rascunho desativado de comando. Confira o nome, a resposta e as instruções no painel antes de autorizar.",
+ _=>unreachable!(),
+}
+}
+
 fn summary(t: &Talk) -> String {
+    match t{
+      Talk::UpdateLive{category,title}=>return format!("Categoria: {category}. Título: {title}. Chame o assistente e diga confirme em até 30 segundos, ou cancele. A categoria será tratada primeiro."),
+      Talk::DraftCommand{command,response}=>return format!("Criar rascunho desativado {command}. Resposta: {response}. Chame o assistente e diga confirme em até 30 segundos, ou cancele. Depois revise e ative em Comandos."),
+      _=>{},
+    }
     let action = match t {
         Talk::Title(v) => format!("mudar o título para: {v}"),
         Talk::Category(v) => format!("mudar a categoria para: {}", v.join(" ou ")),
@@ -573,6 +899,60 @@ pub async fn handle(
                 }
             }
         }
+    } else if matches!(talk, Talk::UpdateLive { .. } | Talk::DraftCommand { .. }) {
+        if p.platform != "twitch" {
+            crate::intents::feedback(
+                rt,
+                p,
+                e,
+                "Estes pedidos estão disponíveis no perfil Twitch.",
+                "failed",
+            )
+            .await;
+            return true;
+        }
+        if matches!(talk, Talk::DraftCommand { .. }) && (e.role != "broadcaster" || p.third_party) {
+            crate::intents::feedback(
+                rt,
+                p,
+                e,
+                "Somente o streamer do próprio perfil pode criar rascunhos por conversa.",
+                "failed",
+            )
+            .await;
+            return true;
+        }
+        if let Talk::DraftCommand { command, response } = &talk {
+            if let Err(err) = crate::cmd_manager::check_draft(&rt.db, &p.id, command, response) {
+                crate::intents::feedback(
+                    rt,
+                    p,
+                    e,
+                    &format!("Não preparei o rascunho: {err}"),
+                    "incomplete",
+                )
+                .await;
+                return true;
+            }
+        }
+        let Some(id) = rt.intents.assistant.begin(p, e, activation) else {
+            crate::intents::feedback(rt,p,e,"Há um pedido em análise, em execução ou aguardando confirmação. Confirme, cancele ou aguarde.","incomplete").await;
+            return true;
+        };
+        if rt.intents.assistant.finish_scoped(
+            p,
+            e,
+            activation,
+            id,
+            Some(talk.clone()),
+            false,
+            || rt.intents.clear_ban(p, e),
+        ) {
+            let speech = proposal_voice(&talk);
+            crate::intents::feedback_with_voice(rt, p, e, &summary(&talk), speech, "proposed")
+                .await;
+        }
+        return true;
     } else if !matches!(talk, Talk::Ignore | Talk::Cancel) {
         rt.intents.assistant.cancel(p, e);
     }

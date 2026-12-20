@@ -28,7 +28,7 @@ export default function Commands({profile,visual,notify,onChanged,createToken,on
  const openFlow=(flow:Flow,mode:FlowMode=visual?'flow':'command',recipe?:RecipeId)=>{setEditingMode(mode);setRecipeValidation(recipe);setEditing(flow)};
  const [voiceCmds,setVoiceCmds]=useState<{command:string;label:string}[]>([]);
  useEffect(()=>{if(!desktop)return;api<{config?:{bindings?:{kind:string;command:string;rewardName?:string}[]}}>('voiceResgate.get',{profileId:profile.id}).then(r=>setVoiceCmds((r?.config?.bindings||[]).filter(b=>b.kind==='command'&&b.command).map(b=>({command:b.command.trim(),label:b.rewardName||'Troca de voz'})))).catch(()=>{})},[profile.id]);
- const moduleCmds:Record<string,string[]>={points:['!pontos','!ranking','!transferir','!loja','!resgatar'],songs:['!musica','!minhamusica','!removermusica','!musicas'],raffles:['!ticket'],games:['!roleta','!duelo','!aceitar','!bingo']};
+ const moduleCmds:Record<string,string[]>={points:['!pontos','!ranking','!transferir','!loja','!resgatar'],songs:['!musica','!minhamusica','!removermusica','!musicas'],raffles:['!ticket'],queue:['!fila','!entrar','!sair'],discord:['!discord'],predictions:['!bet'],games:['!roleta','!duelo','!aceitar','!bingo']};
  const reservedCmds:Record<string,string>={};Object.entries(moduleCmds).forEach(([m,lista])=>{if((profile as unknown as {modules?:Record<string,boolean>}).modules?.[m]){lista.forEach(x=>{reservedCmds[x]='o módulo '+m})}});voiceCmds.forEach(v=>{reservedCmds[v.command]=`“${v.label}” da tela Voicemod`});
  const refreshCounts=()=>api<Record<string,number>>('command.counters',{profileId:profile.id}).then(setCounts).catch(e=>notify(errorText(e)));
  const afterChange=async()=>{refresh();refreshCounts();onChanged()};

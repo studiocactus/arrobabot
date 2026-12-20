@@ -265,3 +265,7 @@ A cópia é manual e em uma direção. Pode substituir a nota remota nesse mesmo
 Os botões Ollama, API compatível e Anthropic exibem nome e descrição dentro da mesma área, com altura flexível e reorganização conforme a largura disponível. O endereço do provedor e o modelo continuam nos campos existentes; o ajuste visual não altera valores ou troca o provedor salvo.
 
 Em **Assistente → Voz que responde**, **Texto para voz nas automações** preserva o interruptor do módulo TTS: habilite-o para executar etapas de leitura em comandos e fluxos. **Responder por voz aos pedidos** controla as confirmações administrativas separadamente. Um controle não substitui o outro. Salve em **Salvar identidade e voz**.
+
+## Pedidos novos sem exigir IA
+
+O quadro **Peça, confira e confirme** da central mostra os pedidos de categoria + título e a criação de rascunhos de comandos de resposta fixa. Estes formatos são reconhecidos localmente e exigem confirmação, mesmo com **Entender pedidos com IA** desligado. O catálogo interpretado pelo modelo continua limitado aos pedidos individuais existentes. Veja [formatos, permissões e falhas parciais](03-COMANDOS-E-AUTOMACOES.md).
