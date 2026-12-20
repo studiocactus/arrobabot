@@ -85,7 +85,7 @@ test('onboarding, comando, isolamento, memórias e navegação',async({page})=>{
  await expect(page.getByText('Sua primeira conversa começa aqui')).toBeVisible();
  await page.getByRole('button',{name:'Memórias',exact:true}).click();
  await expect(page.getByRole('button',{name:/ana.md/})).toHaveCount(0);
- for(const label of ['Inteligência artificial','Comunidade','Discord','Biblioteca de presets','Histórico','Estatísticas','Configurações']){await page.locator('.sidebar').getByRole('button',{name:label,exact:true}).click();await expect(page.getByRole('heading',{name:label,exact:true})).toBeVisible()}
+ for(const label of ['Assistente','Comunidade','Discord','Biblioteca de presets','Histórico','Estatísticas','Configurações']){await page.locator('.sidebar').getByRole('button',{name:label,exact:true}).click();await expect(page.getByRole('heading',{name:label,exact:true})).toBeVisible()}
  await page.getByRole('button',{name:'Visão geral',exact:true}).click();
  await page.getByRole('button',{name:'Alternar tema'}).click();
  await page.screenshot({path:'artifacts/dashboard-light.png',fullPage:true});
@@ -109,7 +109,7 @@ test('cor personalizada persiste e restauração segue o tema',async({page})=>{
  await expect(page.locator('html')).toHaveCSS('--accent','#224488');
  await page.getByRole('button',{name:'Configurações',exact:true}).click();
  await page.getByRole('button',{name:'Restaurar padrão'}).click();
- await expect(page.locator('html')).toHaveCSS('--accent','#b7ef72');
+ await expect(page.locator('html')).toHaveCSS('--accent','#CCFF00');
 });
 
 test('amostras de tema e de cor aplicam na hora e persistem',async({page})=>{
@@ -128,7 +128,7 @@ test('amostras de tema e de cor aplicam na hora e persistem',async({page})=>{
  await expect(page.getByRole('button',{name:'Cor de destaque: Violeta',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByRole('button',{name:'Tema claro',exact:true})).toHaveAttribute('aria-pressed','true');
  await page.getByRole('button',{name:'Restaurar padrão'}).click();
- await expect(page.locator('html')).toHaveCSS('--accent','#44751a');
+ await expect(page.locator('html')).toHaveCSS('--accent','#CCFF00');
  await expect(page.getByRole('button',{name:'Cor de destaque: Violeta',exact:true})).toHaveAttribute('aria-pressed','false');
 });
 
@@ -146,12 +146,12 @@ test('tons derivados do menu e das tags seguem a cor de destaque nos dois temas'
  await page.getByRole('button',{name:'Tema claro',exact:true}).click();
  await page.getByRole('button',{name:'Cor de destaque: Azul',exact:true}).click();
  await page.getByRole('button',{name:'Visão geral',exact:true}).click();
- const claroAzul=await nav.evaluate(el=>getComputedStyle(el).color);
- expect(claroAzul).not.toBe('rgb(56, 105, 23)');
+ // O primeiro plano pode usar a mesma alternativa de contraste; o fundo preserva o destaque escolhido.
+ const claroAzul=await nav.evaluate(el=>getComputedStyle(el).backgroundColor);
  await page.getByRole('button',{name:'Configurações',exact:true}).click();
  await page.getByRole('button',{name:'Cor de destaque: Rosa',exact:true}).click();
  await page.getByRole('button',{name:'Visão geral',exact:true}).click();
- expect(await nav.evaluate(el=>getComputedStyle(el).color)).not.toBe(claroAzul);
+ expect(await nav.evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe(claroAzul);
  await page.screenshot({path:'artifacts/derivados-claro-rosa.png',fullPage:true});
 });
 
@@ -251,7 +251,7 @@ test('tela de IA oferece base de conhecimento, padrões e controle por ação',a
  await page.getByLabel('Nome do perfil',{exact:true}).fill('IA completa');
  await page.getByRole('button',{name:'Salvar perfil',exact:true}).click();
  await page.getByRole('dialog').getByRole('button',{name:'Fechar',exact:true}).click();
- await page.locator('.sidebar').getByRole('button',{name:'Inteligência artificial',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Assistente',exact:true}).click();await page.getByRole('button',{name:'Provedor e conhecimento',exact:true}).click();
  // Os padrões de resposta ficam recolhidos (divulgação progressiva).
  await page.getByText('Como a IA deve responder (padrões)').click();
  await expect(page.getByRole('heading',{name:'Base de conhecimento',exact:true})).toBeVisible();
@@ -263,10 +263,10 @@ test('tela de IA oferece base de conhecimento, padrões e controle por ação',a
  await anchor.selectOption('message');
  await page.getByRole('combobox',{name:'Tamanho da resposta',exact:true}).selectOption('short');
  await page.getByRole('switch',{name:'Evitar repetição',exact:true}).click();
- await page.getByRole('button',{name:'Salvar personalidade',exact:true}).click();
+ await page.getByRole('button',{name:'Salvar provedor e conhecimento',exact:true}).click();
  await expect(page.getByText('Configuração de IA salva.',{exact:true})).toBeVisible();
  await page.locator('.sidebar').getByRole('button',{name:'Visão geral',exact:true}).click();
- await page.locator('.sidebar').getByRole('button',{name:'Inteligência artificial',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Assistente',exact:true}).click();await page.getByRole('button',{name:'Provedor e conhecimento',exact:true}).click();
  await page.getByText('Como a IA deve responder (padrões)').click();
  await expect(page.getByRole('combobox',{name:'Onde a resposta se ancora',exact:true})).toHaveValue('message');
  await expect(page.getByRole('switch',{name:'Evitar repetição',exact:true})).toHaveAttribute('aria-checked','true');
@@ -275,6 +275,7 @@ test('tela de IA oferece base de conhecimento, padrões e controle por ação',a
  await expect(fileToggle).toHaveAttribute('aria-checked','true');
  await fileToggle.click();
  await expect(fileToggle).toHaveAttribute('aria-checked','false');
+ await page.getByRole('button',{name:'Salvar provedor e conhecimento',exact:true}).click();
  await page.setViewportSize({width:720,height:800});
  const aiWidth=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
  expect(aiWidth.scroll).toBeLessThanOrEqual(aiWidth.width);

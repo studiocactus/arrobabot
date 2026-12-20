@@ -22,7 +22,7 @@ for(const width of [1100,1680]){
   const fonts=await cdp.send('CSS.getPlatformFontsForNode',{nodeId:node.nodeId});
   expect(fonts.fonts.some(f=>f.isCustomFont&&f.familyName.includes('Space Grotesk')&&f.glyphCount>0)).toBe(true);
   await cdp.detach();
-  for(const screen of ['Visão geral','Voicemod','Inteligência artificial']){
+  for(const screen of ['Visão geral','Voicemod','Assistente']){
    await page.locator('.sidebar').getByRole('button',{name:screen,exact:true}).click();
    await expect(page.getByRole('heading',{name:screen==='Visão geral'?'Sua live, bem acompanhada.':screen,exact:true})).toBeVisible();
    if(screen==='Voicemod')await page.getByRole('button',{name:/Durante a live/}).click();

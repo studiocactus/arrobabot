@@ -15,7 +15,7 @@ test('painel de voz expõe a escuta contínua e avisa que a prévia não captura
  await page.getByRole('button',{name:'Abrir Controle por voz',exact:true}).click();
  await expect(page.getByLabel('Servidor de transcrição (RealtimeSTT)')).toHaveValue('http://127.0.0.1:8010/transcribe-pcm16');
  await expect(page.getByLabel('Idioma falado')).toHaveValue('pt');
- await expect(page.getByLabel('Palavras de ativação')).toHaveValue('');
+ await expect(page.getByRole('button',{name:'Identidade',exact:true})).toBeVisible();
  await expect(page.getByLabel('Duração do “quicar” (segundos)')).toHaveValue('600');
  await expect(page.getByLabel('Microfone físico')).toBeVisible();
  await expect(page.getByText('Abra o aplicativo desktop para ligar a escuta contínua; a prévia do navegador não captura o microfone.')).toBeVisible();
@@ -36,6 +36,8 @@ test('escuta contínua abre o microfone, manda lotes de áudio e desliga quando 
    const op=payload.op;const args=payload.args||{};
    if(op==='snapshot')return {profiles:[p],flows:[],notes:{},presets:[],theme:'dark',logs:[],statuses:{},apiPort:9876,dataDir:'teste'};
    if(op==='flows')return [];
+   if(op==='assistant.settings.get'){const settings={name:'arroba',aliases:'',personality:'',spokenReplies:true,naturalAi:false,voice:'',rate:1,limit:300,microphoneEnabled:true,ttsEnabled:false};return {settings,revision:JSON.stringify(settings)}}
+   if(op==='tts.voices')return [];
    if(op==='module.config.get')return {};
    if(op==='module.config'){sessionStorage.setItem('voiceConfig',JSON.stringify(args.value));return null}
    if(op==='voice.frame'){
@@ -272,6 +274,7 @@ test('Arroba permite desligar só a resposta falada e mantém configuração ao 
  await page.goto('/');
  await page.locator('.sidebar').getByRole('button',{name:'Comunidade',exact:true}).click();
  await page.getByRole('button',{name:'Abrir Controle por voz',exact:true}).click();
+ await page.getByRole('button',{name:'Voz que responde',exact:true}).click();
  const toggle=page.getByRole('switch',{name:'Respostas por voz do Arroba',exact:true});
  await expect(toggle).toHaveAttribute('aria-checked','true');
  for(const width of [1100,1600]){
@@ -281,9 +284,10 @@ test('Arroba permite desligar só a resposta falada e mantém configuração ao 
   await page.screenshot({path:join(OUT,`arroba-voz-${width}.png`),fullPage:true});
  }
  await toggle.click();
- await page.getByRole('button',{name:'Salvar configuração',exact:true}).click();
- await page.getByRole('button',{name:'Abrir Texto para voz',exact:true}).click();
- await page.getByRole('button',{name:'Abrir Controle por voz',exact:true}).click();
+ await page.getByRole('button',{name:'Salvar identidade e voz',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Visão geral',exact:true}).click();
+ await page.locator('.sidebar').getByRole('button',{name:'Assistente',exact:true}).click();
+ await page.getByRole('button',{name:'Voz que responde',exact:true}).click();
  await expect(page.getByRole('switch',{name:'Respostas por voz do Arroba',exact:true})).toHaveAttribute('aria-checked','false');
 });
 

@@ -11,7 +11,12 @@ for(const width of [1100,1680]){
   const help=page.getByRole('region',{name:'Responder a uma pessoa da Twitch'});
   await expect(help).toBeVisible();
   await expect(help.getByText('arroba, diga para @ana que uso um AT2020',{exact:true})).toBeVisible();
-  await page.getByLabel('Palavras de ativação').fill('server, arroba');
+  await page.getByRole('button',{name:'Identidade',exact:true}).click();
+  await page.getByLabel('Nome do assistente',{exact:true}).fill('server');
+  await page.getByText('Outros nomes e interpretação',{exact:true}).click();
+  await page.getByLabel('Outros nomes (opcional)',{exact:true}).fill('arroba');
+  await page.getByRole('button',{name:'Salvar identidade e voz',exact:true}).click();
+  await page.getByRole('button',{name:'Comandos e microfone',exact:true}).click();
   await expect(help.getByText('server, responda @ana sobre minhas configurações',{exact:true})).toBeVisible();
   await help.scrollIntoViewIfNeeded();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

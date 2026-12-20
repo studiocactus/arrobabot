@@ -91,3 +91,7 @@ Não há editor completo de CSS ou de todas as cores da interface.
 ## Timers e contadores nos presets
 
 Timers são fluxos: exporte como Fluxo de automação ou Perfil completo. O intervalo e a opção de contar usos acompanham a configuração; os totais dos contadores não acompanham. Fluxos importados ficam desativados. Confira destino e intervalos antes de ativar.
+
+## Paleta padrão
+
+O padrão visual usa a paleta oficial: lima `#CCFF00`, grafite `#1D252C`, bege `#CBC2B9`, oliva `#4E4933` e cinza `#C1C6C7`. Restaurar o destaque volta ao lima nos dois temas; texto de destaque adapta o contraste ao fundo. Cores personalizadas salvas continuam disponíveis. A fonte permanece Space Grotesk incorporada localmente.

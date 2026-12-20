@@ -34,3 +34,9 @@ Os nomes são descritivos; a referência exata são os códigos HEX. Este regist
 ## Aplicação
 
 A pilha tipográfica é aplicada à interface do BotLive e herdada por títulos, navegação, textos e campos de formulário. Editores de código conservam tipografia monoespaçada para legibilidade. A aplicação nas telas segue as regras de legibilidade, responsividade e validação visual do projeto.
+
+## Aplicação na central do Assistente
+
+O tema escuro usa grafite no fundo, cinza no texto e bege no apoio; o lima destaca ações. Superfícies e divisórias são misturas dessas cores. No tema claro, cinza e superfícies derivadas do bege recebem texto grafite e apoio oliva. O lima permanece nos botões com texto grafite; texto de destaque usa oliva para manter leitura. Cores semânticas de erro e atenção continuam distintas.
+
+Preferências de destaque já salvas são preservadas. O texto que usa a cor personalizada recebe uma alternativa legível quando o contraste calculado fica abaixo de 4,5:1 no fundo de referência. Isso não substitui a inspeção visual de cada componente.

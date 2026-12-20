@@ -4,6 +4,8 @@ Esta documentação descreve a versão implementada do BotLive. Os exemplos usam
 
 ## Escolha pelo que quer fazer
 
+- [Configurar meu assistente](04-IA-E-MEMORIA.md): identidade, personalidade, provedor, voz e microfone em uma central.
+
 - [Receitas e controles do OBS](16-OBS-AUTOMACOES.md): texto pelo chat, imagem e filtro por recompensa, com formulário simples, listas de fontes e teste no próprio painel.
 
 - [Exemplos práticos](EXEMPLOS-DE-USO.md): receitas de todas as áreas do bot, com entrada e resultado esperado.

@@ -1,3 +1,4 @@
+import {assistantSnapshot,type AssistantSettings} from './assistantSettings';
 import {invoke,isTauri} from '@tauri-apps/api/core';
 import type {Profile,Flow,Note,Preset,Snapshot} from './types';
 export const desktop=isTauri();
@@ -12,6 +13,8 @@ export async function api<T=unknown>(op:string,args:Args={}):Promise<T>{
  const s=read();const id=String(args.profileId||'');let result:unknown;
  switch(op){
  case 'snapshot':result={profiles:s.profiles,logs:[],statuses:{},theme:s.theme,accent:s.accent,apiPort:0,dataDir:'Prévia no navegador — dados separados do aplicativo desktop'} satisfies Snapshot;break;
+ case 'assistant.settings.get':{const p=s.profiles.find(p=>p.id===id);if(!p)throw Error('Perfil não encontrado');result=assistantSnapshot(p,s.modules?.[`${id}:voice`],s.modules?.[`${id}:tts`]);break}
+ case 'assistant.settings.save':{const p=s.profiles.find(p=>p.id===id);if(!p)throw Error('Perfil não encontrado');const current=assistantSnapshot(p,s.modules?.[`${id}:voice`],s.modules?.[`${id}:tts`]);if(args.revision!==current.revision)throw Error('A configuração mudou em outra tela. Recarregue antes de salvar.');const value=args.settings as AssistantSettings;const names=[value.name.trim(),...value.aliases.split(',').map(s=>s.trim())].filter(Boolean).filter((s,i,a)=>a.findIndex(v=>v.toLowerCase()===s.toLowerCase())===i);if(value.name.includes(',')||new TextEncoder().encode(names.join(', ')).length>200||value.rate<.5||value.rate>2||value.limit<1||value.limit>500)throw Error('Confira nome, voz e velocidade');p.ai={...p.ai,personality:value.personality};const stopMic=p.modules?.voice===true&&!value.microphoneEnabled;p.modules={...p.modules,voice:value.microphoneEnabled,...((p.modules?.tts===true)!==value.ttsEnabled?{tts:value.ttsEnabled}:{})};s.modules={...s.modules,[`${id}:voice`]:{...s.modules?.[`${id}:voice`],activation:names.join(', '),spokenReplies:value.spokenReplies,naturalAi:value.naturalAi,...(stopMic?{listen:false}:{})},[`${id}:tts`]:{...s.modules?.[`${id}:tts`],voice:value.voice,rate:value.rate,limit:value.limit}};result=assistantSnapshot(p,s.modules[`${id}:voice`],s.modules[`${id}:tts`]);break}
  case 'profile.save':{const p=args.profile as Profile;if(!p.name.trim())throw Error('Dê um nome ao perfil.');s.profiles=s.profiles.filter(x=>x.id!==p.id).concat(p);result=p;break}
  case 'profile.delete':s.profiles=s.profiles.filter(p=>p.id!==id);s.flows=s.flows.filter(f=>f.profileId!==id);delete s.notes[id];break;
  case 'command.counters':result={};break;

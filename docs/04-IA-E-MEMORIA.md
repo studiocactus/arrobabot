@@ -1,8 +1,22 @@
 # Inteligência artificial e memória
 
+## Central do Assistente
+
+Abra **Assistente** no menu lateral. A configuração pertence ao perfil selecionado e reaproveita os dados existentes; não exige recriar o bot.
+
+1. Em **Identidade**, ajuste o nome de ativação e a personalidade. Apelidos e interpretação opcional ficam em **Outros nomes e interpretação**.
+2. Em **Voz que responde**, escolha voz, velocidade e leitura das confirmações. **Salvar identidade e voz** grava estes ajustes junto da identidade; trocar entre essas duas seções mantém o rascunho.
+3. Em **Provedor e conhecimento**, configure o serviço e salve separadamente. **Testar resposta** chama o provedor e pode consumir créditos, mas não publica no chat.
+4. Em **Comandos e microfone**, habilite o recurso e configure a captura. A escuta só começa quando você liga **Escuta contínua**. Desabilitar comandos pelo microfone também desliga a captura.
+5. Em **Permissões e testes**, confira as regras e os atalhos para contas, áudio e resgates. Não altera permissões da Twitch automaticamente.
+
+O checklist representa campos salvos, não disponibilidade do provedor ou áudio ouvido. **Testar voz** reproduz áudio real pela saída do BotLive. No navegador, a listagem e o teste de vozes exigem o desktop. Uma voz salva que não esteja instalada continua registrada até você trocá-la.
+
+Não há segundo editor de identidade ou voz em Comunidade: seus cartões encaminham para a central. Nome vazio continua permitido para preservar configurações sem ativação nominal. Ao tentar sair com alterações, o aplicativo pede confirmação. Se outra tela alterar os mesmos ajustes, o salvamento é recusado sem apagar o rascunho; confira o aviso e recarregue quando puder descartá-lo.
+
 ## Comece pelo provedor
 
-Abra **Inteligência artificial** e confira o perfil selecionado.
+Abra **Assistente → Provedor e conhecimento** e confira o perfil selecionado.
 
 | Opção | Endereço base inicial | Precisa de chave? |
 |---|---|---|
@@ -21,7 +35,7 @@ Informe o nome exato de um modelo disponível. Nenhum modelo acompanha o aplicat
 3. Confira o endereço.
 4. Clique em **Detectar modelos locais**.
 5. Escolha um dos nomes encontrados no campo Modelo.
-6. Descreva a personalidade e clique em **Salvar personalidade**.
+6. Clique em **Salvar provedor e conhecimento**. O tom do bot fica em **Assistente → Identidade**, com **Salvar identidade e voz**.
 7. Em Mensagem de teste, escreva uma pergunta curta.
 8. Clique em **Testar resposta**.
 
@@ -31,7 +45,7 @@ O teste chama o modelo e usa a memória, mas mostra a resposta somente no painel
 
 1. Escolha API compatível ou Anthropic conforme o formato do serviço.
 2. Informe endereço base, modelo e chave.
-3. Clique em **Salvar personalidade**.
+3. Clique em **Salvar provedor e conhecimento**.
 4. Faça o teste de resposta.
 
 A chave fica no cofre do sistema. Deixe o campo vazio para manter a chave já salva. Se mudar o endereço para outra origem, salve a chave novamente para autorizar esse destino. Não coloque credenciais no endereço.
@@ -69,7 +83,7 @@ Detalhes que importam na prática:
 
 ## Base de conhecimento
 
-A base de conhecimento é uma pasta de arquivos `.md` que a IA lê antes de responder. Em **Inteligência artificial**, no cartão **Base de conhecimento**, clique em **Importar pasta** e escolha a sua pasta `E:\StudioCactus\Arroba Chatbot\documentação\knowledge`, ou outra base que você tenha montado. Essa pasta de trabalho não acompanha necessariamente o instalador.
+A base de conhecimento é uma pasta de arquivos `.md` que a IA lê antes de responder. Em **Assistente → Provedor e conhecimento**, no cartão **Base de conhecimento**, clique em **Importar pasta** e escolha a sua pasta `E:\StudioCactus\Arroba Chatbot\documentação\knowledge`, ou outra base que você tenha montado. Essa pasta de trabalho não acompanha necessariamente o instalador.
 
 A pasta é copiada para os dados do perfil na importação: a partir daí o aplicativo é autônomo, mover ou apagar a pasta original não quebra nada. Importar de novo substitui a base anterior. **Atualizar da pasta original** repete a importação do último caminho escolhido e recalcula a lista na hora. Limite da importação: até 400 arquivos `.md` de texto UTF-8, 200 kB por arquivo, 12 MB no total e três níveis de subpasta; atalhos e pastas dentro dos dados do aplicativo são recusados.
 
@@ -80,7 +94,7 @@ No mesmo cartão:
 - **Profundidade** limita quanto texto cabe em cada resposta: **Leve** ~5 mil caracteres, **Padrão** ~13 mil, **Completa** ~20 mil.
 - Cada arquivo da lista tem um interruptor para **desligar sem apagar** (o perfil guarda o caminho e nada daquele arquivo entra no pedido) e uma lixeira para **remover** da base.
 
-As escolhas deste cartão entram em vigor ao clicar em **Salvar personalidade**. A importação em si já grava na hora.
+As escolhas deste cartão entram em vigor ao clicar em **Salvar provedor e conhecimento**. A importação em si já grava na hora.
 
 A ordem de leitura é fixa e segue esta prioridade: `tom-e-comportamento`, o nicho escolhido, o arquivo do evento da hora (`eventos-de-live/reacao-a-sub-doacao.md`, `reacao-a-clip-highlight.md` ou `reacao-a-troca-de-jogo.md`), `canais/<seu-canal>.md` e `canais/<seu-canal>-exemplos-reais.md`, `girias` e, por fim, até quatro dos demais arquivos mais parecidos com a pergunta. O orçamento é dividido entre os arquivos selecionados, com teto de 2.200 caracteres por arquivo; parágrafos com palavras da mensagem atual vêm primeiro. Portanto, entram trechos, não documentos inteiros. Um arquivo grande não ocupa sozinho o espaço dos exemplos do canal.
 
@@ -106,7 +120,7 @@ A pasta de trabalho contém 22 arquivos Markdown. Eles não são plugins nem com
 | `sistema/contexto-da-live.md` | Documento de projeto, excluído do pedido por `tipo: documento_de_logica` |
 | `sistema/comandos-comerciais.md` | Documento de projeto, também excluído; não cria comandos comerciais ao ser importado |
 
-Para atualizar um exemplo: edite o `.md` original, salve em UTF-8, clique em **Atualizar da pasta original** e confira o arquivo na lista. Para uma base nova, use **Importar pasta**. Desativar arquivos, mudar nicho ou profundidade exige **Salvar personalidade**. Não é necessário recompilar o aplicativo para atualizar a base.
+Para atualizar um exemplo: edite o `.md` original, salve em UTF-8, clique em **Atualizar da pasta original** e confira o arquivo na lista. Para uma base nova, use **Importar pasta**. Desativar arquivos, mudar nicho ou profundidade exige **Salvar provedor e conhecimento**. Não é necessário recompilar o aplicativo para atualizar a base.
 
 O documento de contexto descreve também ideias como resumir o assunto com outra IA e detectar acontecimentos do jogo. Isso não significa que o BotLive veja a tela ou detecte mortes/clutches: ele usa os eventos efetivamente recebidos. A janela de conversa implementada é de até 12 falas em cinco minutos, não a proposta de 15–20 falas do documento de projeto.
 
@@ -139,7 +153,7 @@ A geração recebe automaticamente a mensagem atual, quem a escreveu, até 12 fa
 
 Exemplo de mensagem: **“O Thenees hoje está amassando na play.”** Uma resposta coerente com o tom pode ser **“Hoje até a mira resolveu trabalhar, daqui a pouco o poste pede revanche!”** Isso é um exemplo editorial, não uma frase fixa nem resultado de homologação de um modelo. Para mencionar que ele passou a semana errando, essa informação precisa aparecer na conversa ou nas memórias recuperadas. O bot é orientado a não inventar esse histórico.
 
-Abra **Testar resposta contextual**, escreva a mensagem e, se quiser, algumas falas anteriores, uma por linha. **Gerar resposta de teste** chama o provedor salvo no perfil, pode consumir créditos e mostra o resultado somente no painel. Não envia mensagem nem grava memória. Usa a conversa fornecida no teste e as notas existentes, sem misturar o chat ao vivo. Configure e salve o provedor primeiro em **Inteligência artificial**. No navegador, este teste fica desativado; execute no aplicativo desktop.
+Abra **Testar resposta contextual**, escreva a mensagem e, se quiser, algumas falas anteriores, uma por linha. **Gerar resposta de teste** chama o provedor salvo no perfil, pode consumir créditos e mostra o resultado somente no painel. Não envia mensagem nem grava memória. Usa a conversa fornecida no teste e as notas existentes, sem misturar o chat ao vivo. Configure e salve o provedor primeiro em **Assistente → Provedor e conhecimento**. No navegador, este teste fica desativado; execute no aplicativo desktop.
 
 ### Reutilizar a resposta em mensagens, voz e overlay
 
@@ -249,3 +263,5 @@ A cópia é manual e em uma direção. Pode substituir a nota remota nesse mesmo
 ### Escolher o provedor na interface
 
 Os botões Ollama, API compatível e Anthropic exibem nome e descrição dentro da mesma área, com altura flexível e reorganização conforme a largura disponível. O endereço do provedor e o modelo continuam nos campos existentes; o ajuste visual não altera valores ou troca o provedor salvo.
+
+Em **Assistente → Voz que responde**, **Texto para voz nas automações** preserva o interruptor do módulo TTS: habilite-o para executar etapas de leitura em comandos e fluxos. **Responder por voz aos pedidos** controla as confirmações administrativas separadamente. Um controle não substitui o outro. Salve em **Salvar identidade e voz**.

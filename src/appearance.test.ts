@@ -31,10 +31,16 @@ describe('amostras de cor de destaque',()=>{
     applyAccent(a.value);
     expect(props['--accent']).toBe(a.value);
     expect(['#000000','#ffffff']).toContain(props['--accent-text']);
+    for(const [key,bg] of [['--accent-ink-dark','#464d53'],['--accent-ink-light','#C1C6C7']]){
+     const a=lum(props[key]),b=lum(bg);
+     expect((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toBeGreaterThanOrEqual(4.5);
+    }
    }
    applyAccent('');
    expect(props['--accent']).toBeUndefined();
    expect(props['--accent-text']).toBeUndefined();
+   expect(props['--accent-ink-dark']).toBeUndefined();
+   expect(props['--accent-ink-light']).toBeUndefined();
   } finally {vi.unstubAllGlobals()}
  });
 });

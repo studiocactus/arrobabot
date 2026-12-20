@@ -91,3 +91,11 @@ Decisões exigidas para editar Tempo de follow: antes ~6 (abrir, achar o campo n
 
 - Os números de percurso vêm da leitura do código e do teste automatizado; a medição com pessoas reais (tempo, erros) continua sendo o teste na sua operação.
 - A IA opcional depende do provedor configurado; sem ele, o caminho determinístico é o que responde — por decisão de produto.
+
+## Central do Assistente e revisão visual consolidada
+
+A inspeção do código identificou nome/ativação em voz, personalidade na IA e voz falada em Comunidade. A implementação reúne essas decisões em Assistente, sem duplicar os editores. Identidade e voz compartilham rascunho e transação; provedor e captura mantêm salvamentos próprios com proteção de campos. Os atalhos antigos levam à mesma central.
+
+A navegação apresenta Assistente junto do perfil. Opções secundárias ficam em detalhes identificados; as cinco seções permanecem visíveis. O dashboard coloca pedidos pendentes antes dos demais blocos e deixa de reservar espaço para um pedido inexistente; indicadores continuam usando as fontes reais existentes. Formulários recebem texto maior, rodapé separado e colunas com largura mínima.
+
+Hipótese de usabilidade: um destino para identidade, provedor e fala reduz procura entre telas. Não foi realizado estudo com participantes nem medida de tempo de tarefa. Os testes automatizados verificam persistência, conflitos, caminhos existentes e larguras; a facilidade percebida ainda precisa de uso real.

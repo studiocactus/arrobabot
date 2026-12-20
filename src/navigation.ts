@@ -1,10 +1,10 @@
 /** Organização por tarefa; ids estáveis mantêm os destinos existentes. */
 export const navigationSections = [
- {label:'SEU CANAL',pages:['dashboard','profiles']},
+ {label:'SEU CANAL',pages:['dashboard','profiles','ai']},
  {label:'CHAT',pages:['commands','timers','responses','counters']},
  {label:'VISUAL DO OBS',pages:['obs','labels','livepix','alertas','chatobs']},
  {label:'ÁUDIO E VOZ',pages:['sounds','audio','vozfx','spotify']},
- {label:'AUTOMAÇÃO E IA',pages:['flows','ai','memory','presets']},
+ {label:'CRIAÇÃO E MEMÓRIA',pages:['flows','memory','presets']},
  {label:'COMUNIDADE',pages:['community','discord']},
  {label:'ACOMPANHAMENTO',pages:['history','stats']},
 ];
@@ -25,7 +25,7 @@ const keywords:Record<string,string>={
  vozfx:'voz voicemod resgate recompensa efeito microfone',
  spotify:'musica tocando spotify',
  flows:'automacao fluxo gatilho evento resgate recompensa condicao receita modelo pronto obs',
- ai:'ia inteligencia artificial personalidade modelo provedor',
+ ai:'assistente nome ativacao voz microfone permissoes ia inteligencia artificial personalidade modelo provedor',
  memory:'memoria conhecimento notas contexto',
  presets:'modelo pronto importar exportar pacote',
  community:'pontos loja sorteio fila jogos comunidade batimentos bpm amazfit relogio pulsoid bluetooth android celular',

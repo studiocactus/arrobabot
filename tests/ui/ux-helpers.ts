@@ -18,7 +18,7 @@ export const flows=[
   actions:[act('condition','',{condVar:'reward.cost',condOp:'greater_or_equal',condValue:'100',condFalse:'stop'}),act('chat','Oi {{viewer.name}}'),act('overlay','Aparece na OBS')]}
 ];
 
-export const NAV=['Visão geral','Perfis de bot','Discord','Rótulos OBS','Comandos','Timers','Respostas','Sons de Live','Contadores','Automações','OBS Studio','Áudio no OBS','Voicemod','Spotify','Meta','Alertas','Chat no OBS','Inteligência artificial','Memórias','Comunidade','Biblioteca de presets','Histórico','Estatísticas'];
+export const NAV=['Visão geral','Perfis de bot','Discord','Rótulos OBS','Comandos','Timers','Respostas','Sons de Live','Contadores','Automações','OBS Studio','Áudio no OBS','Voicemod','Spotify','Meta','Alertas','Chat no OBS','Assistente','Memórias','Comunidade','Biblioteca de presets','Histórico','Estatísticas'];
 
 const LOGS=[
  {id:'l1',profileId:'p1',kind:'run',message:'Execução concluída com sucesso no fluxo de boas-vindas',status:'success',timestamp:'2026-10-07T10:00:00Z'},
@@ -74,6 +74,9 @@ export async function mock(page:Page){
       case 'dashboard.obs':return {state:'unconfigured',data:null,error:'Integração OBS desligada'};
       case 'liveConsole.get':return {channel:'offline',audio:{clients:0},voice:{phase:'off',restorePending:false,testActive:false},voiceQueue:{activeName:null,waiting:0,pendingRestore:false},obs:{temporary:0,pendingRestore:0},running:0,issues:0};
       case 'command.counters':return {c:{v:12}};
+      case 'assistant.settings.get':{const settings={name:'Arroba',aliases:'',personality:arg.profile.ai?.personality||'',spokenReplies:true,naturalAi:false,voice:'',rate:1,limit:300,microphoneEnabled:arg.profile.modules?.voice===true,ttsEnabled:arg.profile.modules?.tts===true};return {settings,revision:JSON.stringify(settings)}};
+      case 'assistant.settings.save':return {settings:payload.args?.settings,revision:JSON.stringify(payload.args?.settings)};
+      case 'tts.voices':return [];
       case 'module.config.get':return {};
       case 'spotify.get':return {config:{},connected:false,now:null,overlay:{token:'preview-token',port:9876,url:'http://127.0.0.1:9876/overlay#token=preview-token&profile=p1'}};
       case 'settings.get':return {theme:'dark',apiPort:0,apiToken:'',updateEndpoint:'',updatePublicKey:'',autoUpdate:false};

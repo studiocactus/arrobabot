@@ -67,7 +67,7 @@ test('avisos resolvidos somem sem transformar falhas antigas em pendências atua
 });
 
 test('opções da IA mantêm descrições dentro dos botões e rolagem usa a cor do BotLive',async({page})=>{
- await mock(page);await page.route('https://fonts.googleapis.com/**',r=>r.abort());await page.route('https://fonts.gstatic.com/**',r=>r.abort());await page.goto('/',{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Inteligência artificial',exact:true}).click();
+ await mock(page);await page.route('https://fonts.googleapis.com/**',r=>r.abort());await page.route('https://fonts.gstatic.com/**',r=>r.abort());await page.goto('/',{waitUntil:'domcontentloaded'});await page.locator('.sidebar').getByRole('button',{name:'Assistente',exact:true}).click();await page.getByRole('button',{name:'Provedor e conhecimento',exact:true}).click();
  for(const width of [1100,1680]){await page.setViewportSize({width,height:1000});const contained=await page.locator('.provider').evaluateAll(buttons=>buttons.every(b=>{const outer=b.getBoundingClientRect();return [...b.children].every(c=>{const r=c.getBoundingClientRect();return r.top>=outer.top&&r.bottom<=outer.bottom&&r.right<=outer.right&&r.left>=outer.left})}));expect(contained).toBe(true);expect(fmt(await page.evaluate(auditPage))).toEqual([]);await page.screenshot({path:join(OUT,`ia-campos-${width}.png`),fullPage:true});}
  const colors=await page.evaluate(()=>({actual:getComputedStyle(document.documentElement).scrollbarColor,accent:getComputedStyle(document.documentElement).getPropertyValue('--accent')}));expect(colors.actual).not.toBe('auto');expect(colors.accent.trim()).not.toBe('');
 });

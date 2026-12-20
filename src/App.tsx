@@ -14,7 +14,7 @@ import ProfileForm from './ProfileForm';
 import Commands from './Commands';
 import Timers from './Timers';
 import Counters from './Counters';
-import {AIScreen,MemoryScreen} from './AIMemory';
+import {MemoryScreen} from './AIMemory';
 import Presets from './Presets';
 import Community from './Community';
 import Discord from './Discord';
@@ -22,7 +22,7 @@ import Labels from './Labels';
 import Sounds from './Sounds';
 import Obs from './Obs';
 import Voicemod from './Voicemod';
-import VoiceCommandsPage from './VoiceCommandsPage';
+import AssistantHub,{type AssistantSection} from './AssistantHub';
 import LivePix from './LivePix';
 import Alertas from './Alertas';
 import ChatObs from './ChatObs';
@@ -36,12 +36,13 @@ import Stats from './Stats';
 import SpotifyScreen from './Spotify';
 import {navigationAllowed} from './useUnsavedChanges';
 import {navigationSections,navigationMatches} from './navigation';
-const navItems=[{id:'dashboard',label:'Visão geral',icon:LayoutDashboard,group:'SEU ESPAÇO'},{id:'profiles',label:'Perfis de bot',icon:Bot},{id:'discord',label:'Discord',icon:MessagesSquare},{id:'labels',label:'Rótulos OBS',icon:Monitor},{id:'commands',label:'Comandos',icon:Terminal},{id:'timers',label:'Timers',icon:Clock},{id:'responses',label:'Respostas',icon:MessageSquare},{id:'sounds',label:'Sons de Live',icon:Volume2},{id:'counters',label:'Contadores',icon:Hash},{id:'flows',label:'Automações',icon:Workflow},{id:'obs',label:'OBS Studio',icon:Clapperboard},{id:'audio',label:'Áudio no OBS',icon:Headphones},{id:'vozfx',label:'Voicemod',icon:Mic},{id:'livepix',label:'Meta',icon:Radio,group:'OVERLAYS DO OBS'},{id:'alertas',label:'Alertas',icon:Bell},{id:'chatobs',label:'Chat no OBS',icon:MessageCircle},{id:'spotify',label:'Spotify',icon:Music},{id:'ai',label:'Inteligência artificial',icon:Sparkles,group:'PERSONALIDADE & MEMÓRIA'},{id:'memory',label:'Memórias',icon:BookOpen},{id:'community',label:'Comunidade',icon:Users,group:'FERRAMENTAS'},{id:'presets',label:'Biblioteca de presets',icon:Package},{id:'history',label:'Histórico',icon:Activity},{id:'stats',label:'Estatísticas',icon:BarChart3}];
+const navItems=[{id:'dashboard',label:'Visão geral',icon:LayoutDashboard,group:'SEU ESPAÇO'},{id:'profiles',label:'Perfis de bot',icon:Bot},{id:'discord',label:'Discord',icon:MessagesSquare},{id:'labels',label:'Rótulos OBS',icon:Monitor},{id:'commands',label:'Comandos',icon:Terminal},{id:'timers',label:'Timers',icon:Clock},{id:'responses',label:'Respostas',icon:MessageSquare},{id:'sounds',label:'Sons de Live',icon:Volume2},{id:'counters',label:'Contadores',icon:Hash},{id:'flows',label:'Automações',icon:Workflow},{id:'obs',label:'OBS Studio',icon:Clapperboard},{id:'audio',label:'Áudio no OBS',icon:Headphones},{id:'vozfx',label:'Voicemod',icon:Mic},{id:'livepix',label:'Meta',icon:Radio,group:'OVERLAYS DO OBS'},{id:'alertas',label:'Alertas',icon:Bell},{id:'chatobs',label:'Chat no OBS',icon:MessageCircle},{id:'spotify',label:'Spotify',icon:Music},{id:'ai',label:'Assistente',icon:Sparkles,group:'PERSONALIDADE & MEMÓRIA'},{id:'memory',label:'Memórias',icon:BookOpen},{id:'community',label:'Comunidade',icon:Users,group:'FERRAMENTAS'},{id:'presets',label:'Biblioteca de presets',icon:Package},{id:'history',label:'Histórico',icon:Activity},{id:'stats',label:'Estatísticas',icon:BarChart3}];
 const nav=navigationSections.flatMap(section=>section.pages.map((id,index)=>({...navItems.find(item=>item.id===id)!,group:index===0?section.label:undefined})));
-const subtitles:Record<string,string>={dashboard:'Sua transmissão, audiência e serviços em um só lugar.',profiles:'Cada canal, uma personalidade. Tudo no seu controle.',commands:'Respostas rápidas que aproximam sua comunidade.',timers:'Lembretes no tempo certo, sem esforço.',responses:'Respostas de texto na palavra certa, com som se você quiser.',sounds:'Biblioteca de sons e trilha para cada espectador.',audio:'Uma saída só: todos os sons do bot no mesmo controle do OBS.',obs:'O OBS desta máquina, sem nuvem.',vozfx:'Configure uma vez: recompensas e comandos trocam sua voz no Voicemod.',voicecmds:'Sua fala vira comando: escuta contínua e criação rápida.',livepix:'A meta da sua live, com visual próprio no OBS.',spotify:'A música que está tocando, no seu overlay.',counters:'Cada comando registra o que a comunidade mais usa.',flows:'Conecte ideias. Deixe o bot cuidar do resto.',ai:'Uma voz que combina com a sua comunidade.',memory:'Pequenos detalhes que fazem o bot lembrar.',community:'Mais maneiras de participar da sua live.',discord:'Seu servidor no Discord, moderado junto com a live.',labels:'Arquivos .txt para o OBS e quem está no chat.',presets:'Boas ideias merecem ser compartilhadas.',history:'Entenda o que aconteceu, ação por ação.',stats:'Acompanhe a atividade registrada pelo seu bot.',settings:'Ajuste o BotLive ao seu jeito de fazer live.'};
+const subtitles:Record<string,string>={dashboard:'Sua transmissão, audiência e serviços em um só lugar.',profiles:'Cada canal, uma personalidade. Tudo no seu controle.',commands:'Respostas rápidas que aproximam sua comunidade.',timers:'Lembretes no tempo certo, sem esforço.',responses:'Respostas de texto na palavra certa, com som se você quiser.',sounds:'Biblioteca de sons e trilha para cada espectador.',audio:'Uma saída só: todos os sons do bot no mesmo controle do OBS.',obs:'O OBS desta máquina, sem nuvem.',vozfx:'Configure uma vez: recompensas e comandos trocam sua voz no Voicemod.',voicecmds:'Sua fala vira comando: escuta contínua e criação rápida.',livepix:'A meta da sua live, com visual próprio no OBS.',spotify:'A música que está tocando, no seu overlay.',counters:'Cada comando registra o que a comunidade mais usa.',flows:'Conecte ideias. Deixe o bot cuidar do resto.',ai:'Identidade, conversa, voz e permissões em um só lugar.',memory:'Pequenos detalhes que fazem o bot lembrar.',community:'Mais maneiras de participar da sua live.',discord:'Seu servidor no Discord, moderado junto com a live.',labels:'Arquivos .txt para o OBS e quem está no chat.',presets:'Boas ideias merecem ser compartilhadas.',history:'Entenda o que aconteceu, ação por ação.',stats:'Acompanhe a atividade registrada pelo seu bot.',settings:'Ajuste o BotLive ao seu jeito de fazer live.'};
 const blank:Snapshot={profiles:[],logs:[],statuses:{},theme:'dark',apiPort:0,dataDir:''};
 export default function App(){
  const [locked,setLocked]=useState(false);
+ const [assistantSection,setAssistantSection]=useState<AssistantSection>('identity');
  const [recipeSection,setRecipeSection]=useState<string|undefined>(undefined);
  const [dashboardPrivacy,setDashboardPrivacy]=useState(false);
  const [snapshot,setSnapshot]=useState<Snapshot>(blank);const [page,setPage]=useState('dashboard');const [profileId,setProfileId]=useState('');const [flows,setFlows]=useState<Flow[]>([]);const [toast,setToast]=useState('');const [theme,setTheme]=useState('dark');const [loading,setLoading]=useState(true);const [profileModal,setProfileModal]=useState<Profile|'new'|null>(null);const [deleteProfile,setDeleteProfile]=useState<Profile|null>(null);const [palette,setPalette]=useState(false);const [search,setSearch]=useState('');const [createToken,setCreateToken]=useState(0);const [sidebar,setSidebar]=useState(false);const [historyQuery,setHistoryQuery]=useState('');const [screenNonce,setScreenNonce]=useState(0);
@@ -64,7 +65,7 @@ export default function App(){
  track(listen<{profileId:string;status:string}>('connection',e=>setSnapshot(s=>({...s,statuses:{...s.statuses,[e.payload.profileId]:e.payload.status}}))));
  return()=>{active=false;off.forEach(f=>f())};
  },[]);
- const go=(id:string)=>{if(id===page){setSidebar(false);setPalette(false);return}if(!navigationAllowed())return;setRecipeSection(undefined);setPage(id);setSidebar(false);setPalette(false)};
+ const go=(destination:string)=>{const id=destination==='voicecmds'?'ai':destination;if(id===page){setSidebar(false);setPalette(false);return}if(!navigationAllowed())return;setRecipeSection(undefined);setAssistantSection(destination==='voicecmds'?'microphone':'identity');setPage(id);setSidebar(false);setPalette(false)};
  async function changeTheme(next:string){setTheme(next);try{await api('settings',{key:'theme',value:next})}catch(e){notify(errorText(e))}}
  async function connection(p:Profile){try{await api(snapshot.statuses[p.id]==='online'?'disconnect':'connect',{profileId:p.id});await refresh()}catch(e){notify(errorText(e))}}
  const logs=snapshot.logs.filter(l=>!profileId||l.profileId===profileId);
@@ -79,9 +80,9 @@ export default function App(){
  {profile&&page==='timers'&&<Timers key={profile.id} profile={profile} notify={notify} onChanged={refreshFlows}/>}
  {profile&&page==='responses'&&<ChatExtras key={profile.id} profileId={profile.id}/>}
  {profile&&page==='counters'&&<Counters key={profile.id} profile={profile} notify={notify} onGoCommands={()=>go('commands')}/>}
- {profile&&page==='ai'&&<AIScreen key={profile.id} profile={profile} onSaved={refresh} notify={notify}/>}
+ {profile&&page==='ai'&&<AssistantHub key={profile.id} profile={profile} onSaved={refresh} notify={notify} onGo={go} status={snapshot.statuses[profile.id]||'offline'} initialSection={assistantSection}/>}
  {profile&&page==='memory'&&<MemoryScreen key={profile.id} profile={profile} notify={notify}/>}
- {profile&&page==='community'&&<Community key={profile.id} profile={profile} onSaved={refresh} notify={notify} onOpenResponses={()=>go('responses')} initialSection={recipeSection}/>}
+ {profile&&page==='community'&&<Community key={profile.id} profile={profile} onSaved={refresh} notify={notify} onOpenResponses={()=>go('responses')} onAssistant={section=>{go('ai');setAssistantSection(section)}} initialSection={recipeSection}/>}
  {profile&&page==='discord'&&<Discord key={profile.id} profileId={profile.id} blocklist={profile.blocklist||[]} notify={notify}/>}
   {profile&&page==='labels'&&<Labels key={profile.id} profileId={profile.id} notify={notify}/>}
   {profile&&page==='sounds'&&<Sounds key={profile.id} profileId={profile.id} notify={notify}/>}
@@ -92,7 +93,6 @@ export default function App(){
   {profile&&page==='spotify'&&<SpotifyScreen key={profile.id} profileId={profile.id} notify={notify}/>}
   {profile&&page==='audio'&&<AudioHub key={profile.id} profileId={profile.id} notify={notify}/>}
  {profile&&page==='vozfx'&&<Voicemod key={profile.id} profileId={profile.id} notify={notify} initialSection={recipeSection}/>}
- {profile&&page==='voicecmds'&&<VoiceCommandsPage key={profile.id} profileId={profile.id} notify={notify} onBack={()=>go('commands')}/>}
  {profile&&page==='livepix'&&<LivePix key={profile.id} profileId={profile.id} notify={notify}/>}
  {profile&&page==='presets'&&<Presets key={profile.id} profile={profile} notify={notify} onChanged={()=>{void refresh();refreshFlows()}}/>}
  {page==='history'&&<ExecutionHistory key={profileId} profileId={profileId} events={<><div className="section-tools"><div className="search"><Search size={17}/><input aria-label="Filtrar histórico" placeholder="Buscar eventos, ações e erros…" value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)}/></div><Tag color="gray">Até 300 registros recentes</Tag></div><Card>{logs.length?<ActivityList logs={logs.filter(l=>(l.message+l.kind+l.status).toLowerCase().includes(historyQuery.toLowerCase()))}/>:<Empty title="Tudo o que o bot fizer aparece aqui">Conecte um canal ou execute uma simulação para começar.</Empty>}</Card></>}/>}

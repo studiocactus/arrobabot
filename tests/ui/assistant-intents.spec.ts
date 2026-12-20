@@ -7,10 +7,12 @@ for(const width of [1100,1680]){
   await page.addInitScript(p=>localStorage.setItem('botlive-preview',JSON.stringify({profiles:[p],flows:[],notes:{},presets:[],theme:'dark'})),{...profile,modules:{voice:true}});
   await page.setViewportSize({width,height:1000});await page.goto('/');
   await page.locator('.sidebar').getByRole('button',{name:'Comunidade',exact:true}).click();await page.getByRole('button',{name:'Abrir Controle por voz',exact:true}).click();
+  await page.getByRole('button',{name:'Identidade',exact:true}).click();
+  await page.getByText('Outros nomes e interpretação',{exact:true}).click();
   const toggle=page.getByRole('switch',{name:'Entender pedidos com IA',exact:true});await expect(toggle).toHaveAttribute('aria-checked','false');
-  await toggle.click();await page.getByRole('button',{name:'Salvar configuração',exact:true}).click();
+  await toggle.click();await page.getByRole('button',{name:'Salvar identidade e voz',exact:true}).click();
   await expect(toggle).toHaveAttribute('aria-checked','true');
-  await expect(page.getByText(/Opcional\. Usa o provedor configurado/)).toContainText('pode consumir créditos');
+  await expect(page.getByText(/Opcional na Twitch/)).toContainText('pode consumir créditos');
   await expect(page.getByText(/Exemplo:.*agora quero ficar só conversando/)).toBeVisible();
   await toggle.scrollIntoViewIfNeeded();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:join(OUT,`botlive-v02036-interpretacao-${width}.png`),fullPage:true,animations:'disabled'});

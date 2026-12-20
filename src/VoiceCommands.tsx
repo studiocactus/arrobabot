@@ -1,3 +1,4 @@
+import useUnsavedChanges from './useUnsavedChanges';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Mic,Square,Save,Plus,Wand2} from 'lucide-react';
 import {api,errorText,desktop} from './api';
@@ -12,8 +13,9 @@ import {newFlow,newAction,type Flow,type Action} from './types';
  * whisper-server continua opcional (abaixo, em "Servidor legado").
  * Usado pelo módulo "Comandos de voz" e pela tela própria "Comandos por voz".
  */
-export default function VoiceCommands({profileId,notify}:{profileId:string;notify:(s:string)=>void}){
+export default function VoiceCommands({profileId,notify,centralized=false,enabled=true,onDirtyChange}:{profileId:string;notify:(s:string)=>void;centralized?:boolean;enabled?:boolean;onDirtyChange?:(dirty:boolean)=>void}){
  const [config,setConfig]=useState<Record<string,unknown>>({});
+ const [savedConfig,setSavedConfig]=useState('{}');
  const [recording,setRecording]=useState(false);
  const [busy,setBusy]=useState(false);
  const [listening,setListening]=useState(false);
@@ -33,7 +35,7 @@ export default function VoiceCommands({profileId,notify}:{profileId:string;notif
  const cancelled=useRef(false);
 
  useEffect(()=>{
-  api<Record<string,unknown>>('module.config.get',{profileId,key:'voice'}).then(v=>setConfig(v||{})).catch(e=>notify(errorText(e)));
+  api<Record<string,unknown>>('module.config.get',{profileId,key:'voice'}).then(v=>{setConfig(v||{});setSavedConfig(JSON.stringify(v||{}))}).catch(e=>notify(errorText(e)));
   micDevices().then(setMics).catch(()=>setMics([]));
   if(desktop)api<{status?:{voices?:{voiceID:string;name:string;enabled?:boolean}[]}}>('voicemod.get',{profileId}).then(v=>setVmVoices((v?.status?.voices||[]).filter(x=>x.enabled!==false))).catch(()=>setVmVoices([]));
  },[profileId,notify]);
@@ -62,7 +64,16 @@ export default function VoiceCommands({profileId,notify}:{profileId:string;notif
  },[listening,profileId]);
  useEffect(()=>()=>{cancelled.current=true;stop.current?.()},[]);
 
- const save=useCallback(async()=>{await api('module.config',{profileId,key:'voice',value:config})},[profileId,config]);
+ const dirty=JSON.stringify(config)!==savedConfig||creating&&Boolean(phrase||content||fxVoice);
+ useUnsavedChanges(!centralized&&dirty);
+ useEffect(()=>onDirtyChange?.(dirty),[dirty,onDirtyChange]);
+ async function persist(value:Record<string,unknown>){
+  let next=value;
+  if(centralized){const fresh=await api<Record<string,unknown>>('module.config.get',{profileId,key:'voice'});next={...fresh};for(const key of ['listen','listenEndpoint','language','captions','silenceMs','threshold','quicarSec','micDevice'])if(value[key]!==undefined)next[key]=value[key];if(!enabled)next.listen=false;}
+  await api('module.config',{profileId,key:'voice',value:next});return next;
+ }
+ const save=useCallback(async()=>{const next=await persist(config);setConfig(next);setSavedConfig(JSON.stringify(next))},[profileId,config,centralized,enabled]);
+
  // Escala 0..0.3 cobre o que o microfone costuma entregar; acima disso satura.
  const pct=(v:number)=>Math.max(0,Math.min(100,(v/0.3)*100));
  const threshold=Number(config.threshold??0.02);
@@ -71,11 +82,12 @@ export default function VoiceCommands({profileId,notify}:{profileId:string;notif
  const assistantName=String(config.activation||'').split(',').map(s=>s.trim()).find(Boolean)||'arroba';
 
  async function toggleListen(next:boolean){
+  if(next&&!enabled){notify('Ative os comandos pelo microfone antes de ligar a escuta.');return}
   const value={...config,listen:next};
   if(next)setStarting(true);
   try{
-   await api('module.config',{profileId,key:'voice',value});
-   setConfig(value);
+   await persist(value);
+   setConfig(value);setSavedConfig(JSON.stringify(value));
    if(next)await startListen(profileId,String(config.micDevice||''));else stopListen();
   }catch(e){notify(errorText(e))}
   finally{setStarting(false)}
@@ -84,7 +96,7 @@ export default function VoiceCommands({profileId,notify}:{profileId:string;notif
   const value={...config,micDevice:id};
   setConfig(value);
   try{
-   await api('module.config',{profileId,key:'voice',value});
+   await persist(value);setSavedConfig(JSON.stringify(value));
    if(listening){stopListen();await startListen(profileId,id)}
   }catch(e){notify(errorText(e))}
  }
@@ -137,6 +149,7 @@ export default function VoiceCommands({profileId,notify}:{profileId:string;notif
   <Field label="Idioma falado">
    <select value={String(config.language||'pt')} onChange={e=>setConfig({...config,language:e.target.value})}><option value="pt">Português</option><option value="en">Inglês</option><option value="es">Espanhol</option><option value="fr">Francês</option><option value="de">Alemão</option><option value="it">Italiano</option><option value="auto">Detectar sozinho</option></select>
   </Field>
+  {!centralized&&<>
   <Field label="Palavras de ativação" hint="Separe por vírgula. Só uma fala que contenha uma delas dispara as automações; vazio dispara toda fala.">
    <input value={String(config.activation||'')} onChange={e=>setConfig({...config,activation:e.target.value})} placeholder="arroba, botlive"/>
   </Field>
@@ -145,6 +158,7 @@ export default function VoiceCommands({profileId,notify}:{profileId:string;notif
   <p className="help">Opcional. Usa o provedor configurado em Inteligência artificial e pode consumir créditos. Disponível para Twitch nesta etapa. Salve para aplicar. A IA propõe apenas título, categoria ou resposta a um @login; você confere e confirma em até 30 segundos antes de executar. Diga “{assistantName}, confirme” ou “{assistantName}, cancele”. Moderação continua pelos comandos diretos.</p>
   <p className="help">Exemplo: “{assistantName}, agora quero ficar só conversando”. A proposta pode ser mudar para Just Chatting; ela só é aplicada após sua confirmação. Com IA desligada, os comandos diretos continuam disponíveis. Aspas, negações e pedidos fora do catálogo não viram propostas.</p>
   <p className="help">Pedidos de categoria, título e moderação recebem confirmação no chat e em voz alta, inclusive quando falta informação ou ocorre uma falha. Escolha a voz em Comunidade → Texto para voz. No OBS, adicione a fonte indicada em Áudio do BotLive. Use o microfone físico na escuta e fones de ouvido para a voz do bot não voltar como comando. Desligar esta opção mantém as respostas no chat. Salve a configuração para aplicar.</p>
+  </>}
   <Field label="Duração do “quicar” (segundos)" hint="Quando você fala “quicar”, o alvo leva timeout de tanto tempo. Padrão 600 (10 min); nunca vira banimento.">
    <input type="number" min={1} max={1209600} value={String(config.quicarSec??600)} onChange={e=>setConfig({...config,quicarSec:Math.max(1,Math.min(1209600,Math.round(Number(e.target.value)||600)))})}/>
   </Field>

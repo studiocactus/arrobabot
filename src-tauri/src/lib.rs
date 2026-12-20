@@ -41,6 +41,7 @@ mod voicemod;
 mod voice_redemptions;
 mod intents;
 mod assistant_intents;
+mod assistant_settings;
 mod directed_replies;
 mod runs;
 mod action_library;
@@ -72,6 +73,7 @@ pub async fn dispatch(rt:Arc<Runtime>,op:&str,args:Value)->R<Value>{
  if op.starts_with("access."){return access::operation(&rt,op,&args)}
  let p=args["profileId"].as_str().unwrap_or("").to_owned();
  if op.starts_with("chatExtras."){return chat_extras::operation(&rt,&p,op,&args)}
+ if op.starts_with("assistant.settings."){return assistant_settings::operation(&rt,op,&args)}
  if op.starts_with("heartRate.pulsoid."){return heart_rate::pulsoid::operation(&rt,&p,op,&args)}
  if op.starts_with("heartRate."){return heart_rate::operation(&rt,&p,op,&args)}
  if op.starts_with("labels."){return labels::operation(&rt,&p,op,&args).await}

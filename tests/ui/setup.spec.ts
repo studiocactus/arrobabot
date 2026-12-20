@@ -5,7 +5,7 @@ import {mock,OUT} from './ux-helpers';
 test('organização preserva destinos e roteiro leva às telas existentes',async({page})=>{
  await mock(page);await page.goto('/');
  const nav=page.locator('.sidebar');
- await expect(nav.locator('.nav-group')).toHaveText(['SEU CANAL','CHAT','VISUAL DO OBS','ÁUDIO E VOZ','AUTOMAÇÃO E IA','COMUNIDADE','ACOMPANHAMENTO']);
+ await expect(nav.locator('.nav-group')).toHaveText(['SEU CANAL','CHAT','VISUAL DO OBS','ÁUDIO E VOZ','CRIAÇÃO E MEMÓRIA','COMUNIDADE','ACOMPANHAMENTO']);
  await expect(nav.locator('.nav-item')).toHaveCount(24);
  await page.getByText('Preparação e configuração',{exact:true}).click();
  const hub=page.locator('.setup-hub');
@@ -79,8 +79,8 @@ test('banner original aparece sem conexão e sai quando o bot está online',asyn
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:join(OUT,`banner-original-${width}.png`),fullPage:true});
  }
- await banner.getByRole('button',{name:'Criar uma automação',exact:true}).click();
- await expect(page.locator('main h1')).toHaveText('Automações');
+ await banner.getByRole('button',{name:'Configurar meu assistente',exact:true}).click();
+ await expect(page.locator('main h1')).toHaveText('Assistente');
  await page.evaluate(()=>sessionStorage.setItem('banner-online','yes'));
  await page.reload();
  await expect(page.locator('main h1')).toBeVisible();

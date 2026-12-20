@@ -165,7 +165,7 @@ Limitações desta versão:
 
 ## Texto para voz
 
-1. Ative Texto para voz.
+1. Abra **Texto para voz** para ir a **Assistente → Voz que responde**.
 2. Escolha uma voz disponível no sistema.
 3. Ajuste velocidade e limite de caracteres.
 4. Clique em **Testar voz local** e confira o áudio.
@@ -183,14 +183,14 @@ O módulo tem dois caminhos: a escuta contínua e a captura por botão. Os dois 
 ### Escuta contínua
 
 1. Instale e rode o RealtimeSTT na mesma máquina, na porta 8010 (o passo a passo está em [Instalação](01-INSTALACAO.md)).
-2. Ative **Controle por voz** no cartão do módulo e clique em **Abrir Controle por voz**.
+2. Clique em **Abrir Controle por voz** e habilite **Ativar comandos pelo microfone** em **Assistente → Comandos e microfone**.
 3. Confirme o campo **Servidor de transcrição (RealtimeSTT)**: o padrão é `http://127.0.0.1:8010/transcribe-pcm16`.
-4. Escolha o **Idioma falado**. Para disparar automações só quando você chamar o bot, escreva as **Palavras de ativação** separadas por vírgula, por exemplo `arroba, botlive`.
+4. Escolha o **Idioma falado**. Para disparar automações só quando você chamar o bot, configure o nome e os apelidos em **Assistente → Identidade** e salve com **Salvar identidade e voz**, por exemplo nome `arroba` e apelido `botlive`.
 5. Ligue o interruptor **Escuta contínua** e autorize o microfone quando o navegador pedir.
 
 Com a escuta ligada, o BotLive mantém o microfone aberto enquanto a janela está aberta: separa fala de silêncio no próprio computador, manda lotes de 100 milissegundos em PCM16 de 16 kHz para o servidor local e publica cada frase reconhecida. A fala entra no **Histórico**, alimenta a IA e as variáveis `{{lastSpeech}}` e `{{liveSpeech}}`, aparece como legenda no overlay e dispara as automações de **Comando de voz** cujo trecho casar com o texto.
 
-Sem **Palavras de ativação**, toda fala reconhecida pode disparar os fluxos; com o campo preenchido, só as falas que contêm alguma palavra chegam aos fluxos. Mesmo quando nenhuma automação dispara, a fala continua indo para o Histórico, para a IA e para a legenda. As mesmas palavras liberam no chat os comandos por extenso de categoria e título para streamer e moderadores.
+Sem nome ou apelidos de ativação, toda fala reconhecida pode disparar os fluxos; com nomes de ativação preenchidos, só as falas que contêm alguma palavra chegam aos fluxos. Mesmo quando nenhuma automação dispara, a fala continua indo para o Histórico, para a IA e para a legenda. As mesmas palavras liberam no chat os comandos por extenso de categoria e título para streamer e moderadores.
 
 **Ajuste fino do microfone**, dentro do painel:
 
@@ -203,7 +203,7 @@ A captura depende da janela do aplicativo aberta: fechar o BotLive encerra a esc
 
 ### Gravar comando (captura por botão)
 
-Ative Controle por voz e informe um endpoint local compatível com whisper-server, inicialmente http://127.0.0.1:8080/inference.
+Habilite comandos pelo microfone em **Assistente → Comandos e microfone** e informe um endpoint local compatível com whisper-server, inicialmente http://127.0.0.1:8080/inference.
 
 Clique em **Gravar comando**, autorize o microfone quando solicitado e fale. A captura dura até oito segundos; **Parar e reconhecer** encerra antes. O servidor local recebe o áudio e devolve texto, que dispara os fluxos de Comando de voz.
 
@@ -250,3 +250,5 @@ São detectadas expressões proibidas, links com http://, https:// ou www. e rep
 | !discord | Discord |
 
 Esses comandos dependem da ativação dos módulos. Valores de aposta, transferência e quantidades interpretadas pelos comandos devem ser inteiros positivos, até 1.000.000, sujeitos a saldo, estoque e demais limites.
+
+Em **Assistente → Voz que responde**, **Texto para voz nas automações** preserva o interruptor do módulo TTS: habilite-o para executar etapas de leitura em comandos e fluxos. **Responder por voz aos pedidos** controla as confirmações administrativas separadamente. Um controle não substitui o outro. Salve em **Salvar identidade e voz**.

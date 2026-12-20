@@ -298,7 +298,7 @@ Esta etapa é exclusiva da Twitch. A IA usa a personalidade e o conhecimento do 
 
 ## Entender pedidos com IA (opcional)
 
-Abra **Comunidade → Controle por voz**, ligue **Entender pedidos com IA** e clique em **Salvar configuração**. Use o provedor e modelo já configurados em Inteligência artificial. O recurso vem desligado e pode consumir créditos do provedor. Pedidos já reconhecidos pelos comandos diretos continuam pelo caminho existente, sem consulta à IA; a confirmação extra descrita aqui vale apenas para propostas interpretadas pela IA.
+Abra **Assistente → Identidade → Outros nomes e interpretação**, ligue **Entender pedidos com IA** e clique em **Salvar identidade e voz**. Use o provedor e modelo já configurados em **Provedor e conhecimento**. O recurso vem desligado e pode consumir créditos do provedor. Pedidos já reconhecidos pelos comandos diretos continuam pelo caminho existente, sem consulta à IA; a confirmação extra descrita aqui vale apenas para propostas interpretadas pela IA.
 
 Exemplo: `Arroba, agora quero ficar só conversando`. Se a IA entender a intenção, o assistente propõe mudar para Just Chatting e informa como confirmar. Diga `Arroba, confirme` em até 30 segundos, ou `Arroba, cancele`. Use sua palavra de ativação. A proposta aparece no último pedido do dashboard e passa a expirada ao fim do prazo. Um novo comando direto cancela a proposta anterior. Um pedido em análise ou aguardando confirmação não é substituído silenciosamente por outra análise da mesma pessoa.
 

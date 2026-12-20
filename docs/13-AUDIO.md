@@ -35,7 +35,7 @@ A tela mostra o estado real da saída, sem fingir sucesso:
 
 ## Texto para voz (TTS)
 
-O TTS é gerado no próprio computador pelo **Windows (SAPI)** — sem nuvem e sem custo — e sai pelo **mesmo caminho** de qualquer som: chega ao OBS pela fonte Áudio do BotLive, com as mesmas regras de fila e volume. Voz e velocidade ficam em **Comunidade → Texto para voz**; **Testar voz** ouve pelo mesmo caminho da live. As falas geradas ficam em cache na pasta de dados (grupo `media`) e são reusadas quando o texto não muda; o cache é limitado e limpa os arquivos mais antigos sozinho.
+O TTS é gerado no próprio computador pelo **Windows (SAPI)** — sem nuvem e sem custo — e sai pelo **mesmo caminho** de qualquer som: chega ao OBS pela fonte Áudio do BotLive, com as mesmas regras de fila e volume. Voz e velocidade ficam em **Assistente → Voz que responde**; **Testar voz** ouve pelo mesmo caminho da live. As falas geradas ficam em cache na pasta de dados (grupo `media`) e são reusadas quando o texto não muda; o cache é limitado e limpa os arquivos mais antigos sozinho.
 
 ## Minha voz: a tela Voicemod
 
@@ -79,7 +79,7 @@ A restauração devolve **o estado anterior confirmado**, incluindo o modificado
 
 ### Comandos por voz (área própria)
 
-O reconhecimento da sua fala mora em **Comandos → Comandos por voz** (e no módulo Controle por voz da tela Comunidade): escuta contínua, gravação de comando e criação rápida. Quando ligado, ele captura o **microfone físico** — antes de qualquer efeito. **Nada disso é necessário** para as trocas de voz do Voicemod: sem STT, sem servidor de transcrição, sem palavra de ativação e sem moderação para usar resgates e comandos de voz.
+O reconhecimento da sua fala mora em **Assistente → Comandos e microfone** (os atalhos de Comandos e Comunidade abrem esta mesma central): escuta contínua, gravação de comando e criação rápida. Quando ligado, ele captura o **microfone físico** — antes de qualquer efeito. **Nada disso é necessário** para as trocas de voz do Voicemod: sem STT, sem servidor de transcrição, sem palavra de ativação e sem moderação para usar resgates e comandos de voz.
 
 ### Efeitos internos antigos (quem ainda usa)
 
@@ -141,9 +141,9 @@ Em 26/10/2026, a continuação dos testes acústicos foi adiada a pedido do usu�
 
 ## Voz do Arroba nas solicitações da live
 
-O Arroba responde por voz e no chat aos pedidos administrativos reconhecidos, feitos pelo microfone do streamer ou pelo chat de streamer/moderadores. Em **Comunidade → Controle por voz**, configure a palavra de ativação `arroba` e mantenha **Respostas por voz do Arroba** ligada. Salve a configuração. Desligar a opção preserva a confirmação escrita.
+O Arroba responde por voz e no chat aos pedidos administrativos reconhecidos, feitos pelo microfone do streamer ou pelo chat de streamer/moderadores. Em **Assistente → Identidade**, configure o nome `arroba`. Em **Voz que responde**, mantenha **Responder por voz aos pedidos** ligado e clique em **Salvar identidade e voz**. Desligar a opção preserva a confirmação escrita.
 
-Escolha a voz instalada do Windows, a velocidade e o limite em **Comunidade → Texto para voz**, salve e use **Testar voz**. Essa escolha é compartilhada com as outras ações de texto para voz; não há uma segunda configuração de voz. O módulo de leitura de mensagens não precisa estar ativado para as confirmações administrativas. Para falar pelo microfone, a escuta contínua e o servidor local de transcrição precisam estar funcionando. Pedidos escritos não precisam da escuta.
+Escolha a voz instalada do Windows, a velocidade e o limite em **Assistente → Voz que responde**, salve e use **Testar voz**. Essa escolha é compartilhada com as outras ações de texto para voz; não há uma segunda configuração de voz. O módulo de leitura de mensagens não precisa estar ativado para as confirmações administrativas. Para falar pelo microfone, a escuta contínua e o servidor local de transcrição precisam estar funcionando. Pedidos escritos não precisam da escuta.
 
 Em **Áudio do BotLive**, use o endereço da fonte de navegador no OBS. Confira se a fonte está conectada, sem mudo e incluída na faixa transmitida. Sem a fonte conectada, a fala sai pelo aplicativo e sua presença na transmissão depende da captura de áudio do OBS. Use fones e selecione o microfone físico na escuta, sem retorno do computador, para evitar que a própria resposta seja reconhecida como um novo pedido.
 
@@ -162,3 +162,9 @@ Esta etapa cobre os comandos administrativos já reconhecidos (categoria, títul
 ### Diagnóstico na Visão geral
 
 O novo dashboard separa conexão da fonte, entrega de um áudio e confirmação de início/conclusão da reprodução. Falha de enfileiramento da fonte é registrada como erro de entrega. A última resposta administrativa do Arroba mostra os resultados de chat e voz; a confirmação de reprodução só é associada a ela quando o identificador do áudio coincide. O quadro Operação e áudio mantém atalhos às telas existentes de voz, histórico e OBS. Esses indicadores não certificam volume, faixa de transmissão, latência acústica ou som audível pelo público.
+
+## Configuração central e compatibilidade
+
+Os atalhos de Texto para voz e Controle por voz em Comunidade abrem as seções correspondentes em **Assistente**. Nome, personalidade e respostas faladas são salvos juntos; as opções técnicas de captura continuam em **Comandos e microfone → Salvar configuração**. Dados existentes de voz, dispositivo, transcrição e efeitos são mantidos. Esta revisão não muda o processamento de áudio do Voicemod nem representa nova homologação acústica.
+
+Em **Assistente → Voz que responde**, **Texto para voz nas automações** preserva o interruptor do módulo TTS: habilite-o para executar etapas de leitura em comandos e fluxos. **Responder por voz aos pedidos** controla as confirmações administrativas separadamente. Um controle não substitui o outro. Salve em **Salvar identidade e voz**.
