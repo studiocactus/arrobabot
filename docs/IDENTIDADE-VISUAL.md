@@ -37,6 +37,6 @@ A pilha tipográfica é aplicada à interface do BotLive e herdada por títulos,
 
 ## Aplicação na central do Assistente
 
-O tema escuro usa grafite no fundo, cinza no texto e bege no apoio; o lima destaca ações. Superfícies e divisórias são misturas dessas cores. No tema claro, cinza e superfícies derivadas do bege recebem texto grafite e apoio oliva. O lima permanece nos botões com texto grafite; texto de destaque usa oliva para manter leitura. Cores semânticas de erro e atenção continuam distintas.
+A partir da v0.20.39, os fundos, superfícies e divisórias retomam os neutros anteriores por preferência expressa do responsável pelo projeto: fundo escuro `#0B0F16` e claro `#F5F7F9`, com cartões e níveis descritos no capítulo Aparência. Esta preferência substitui a aplicação de grafite e cinza da paleta como fundos da v0.20.38. A paleta oficial permanece nos destaques e textos; o lima destaca ações com texto grafite. No tema claro, o texto de destaque usa oliva para manter leitura. Cores semânticas de erro e atenção continuam distintas.
 
 Preferências de destaque já salvas são preservadas. O texto que usa a cor personalizada recebe uma alternativa legível quando o contraste calculado fica abaixo de 4,5:1 no fundo de referência. Isso não substitui a inspeção visual de cada componente.

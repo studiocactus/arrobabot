@@ -95,3 +95,9 @@ Timers são fluxos: exporte como Fluxo de automação ou Perfil completo. O inte
 ## Paleta padrão
 
 O padrão visual usa a paleta oficial: lima `#CCFF00`, grafite `#1D252C`, bege `#CBC2B9`, oliva `#4E4933` e cinza `#C1C6C7`. Restaurar o destaque volta ao lima nos dois temas; texto de destaque adapta o contraste ao fundo. Cores personalizadas salvas continuam disponíveis. A fonte permanece Space Grotesk incorporada localmente.
+
+### Fundos neutros anteriores
+
+Por preferência do responsável pelo projeto, a v0.20.39 restaura os fundos e superfícies anteriores: fundo escuro `#0B0F16`, cartões `#111720`, superfícies `#171E29` e `#1D2632`; no claro, fundo `#F5F7F9`, cartões brancos e superfícies `#F1F4F7` e `#E6EDF2`. O verde oficial, a Space Grotesk, a organização e as cores de destaque personalizadas continuam disponíveis. As amostras em Configurações acompanham estes fundos.
+
+O banner de boas-vindas também retoma o fundo sóbrio anterior, com a ilustração preservada, contraste nos cartões e verde concentrado no botão e nos detalhes. Ele continua condicionado ao estado de desconexão existente.
